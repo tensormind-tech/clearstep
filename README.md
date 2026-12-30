@@ -63,3 +63,10 @@ node eval/run.mjs
 > ClearStep provides educational health-access guidance and verified public source links — **not a medical diagnosis, prescription, or substitute for a licensed healthcare professional**. In an emergency, contact local emergency services immediately. Free confidential crisis directory: [findahelpline.com](https://findahelpline.com/).
 
 *This product uses publicly available data from the U.S. National Library of Medicine (NLM), National Institutes of Health, Department of Health and Human Services; NLM is not responsible for the product and does not endorse or recommend this or any other product.* Also cites WHO & World Bank (2025) and openFDA public-domain drug labeling.
+
+---
+
+## Copyright & License
+
+© 2026 TensorMind Tech. **All Rights Reserved.**  
+This repository is proprietary and confidential (see [LICENSE](./LICENSE)). No permission is granted to copy, modify, redistribute, fork, or use any part of this project without prior written authorization.
