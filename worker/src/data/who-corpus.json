@@ -1,0 +1,312 @@
+[
+  {
+    "id": "who-emergencies",
+    "category": "Emergency",
+    "title": "Emergency Warning Signs",
+    "subtitle": "Cardiac · FAST · Airway",
+    "tags": ["emergency", "chest", "stroke", "breathing", "bleeding", "sepsis", "heart", "fast"],
+    "summary": "Severe chest pressure, stroke signs, inability to breathe, heavy bleeding, and sudden confusion require immediate emergency care regardless of cost.",
+    "urgentFlags": [
+      "Chest pressure or pain spreading to arm, jaw, neck, or back",
+      "Face drooping, one-sided arm weakness, or slurred speech (FAST)",
+      "Severe shortness of breath, blue lips, or inability to finish sentences",
+      "Uncontrolled bleeding, vomiting blood, or sudden confusion with fever"
+    ],
+    "safeSteps": [
+      "Contact local emergency services immediately and do not drive yourself",
+      "Note the exact time stroke or chest symptoms started",
+      "For external bleeding, press firmly and continuously with clean cloth"
+    ],
+    "clinicQuestions": [
+      "Ask someone nearby to call for transport immediately",
+      "Bring any current medicine packages or strips with you"
+    ],
+    "sourceOrg": "WHO & MedlinePlus (NLM)",
+    "sourceUrl": "https://medlineplus.gov/heartattack.html",
+    "lastVerifiedDate": "2026-12-30",
+    "licenseNote": "Paraphrased from public-domain NLM/MedlinePlus & WHO guidance."
+  },
+  {
+    "id": "who-ors-dehydration",
+    "category": "Hydration",
+    "title": "Dehydration & ORS",
+    "subtitle": "Oral rehydration basics",
+    "tags": ["diarrhea", "vomiting", "dehydration", "ors", "fluids", "stomach", "loose motion"],
+    "summary": "Low-osmolarity Oral Rehydration Salts (ORS) plus zinc for children prevent life-threatening dehydration from diarrhea at very low cost.",
+    "urgentFlags": [
+      "No urine for more than 8–12 hours",
+      "Unable to keep any fluids down, or vomiting everything",
+      "Sunken eyes, extreme sleepiness, or dizziness when standing"
+    ],
+    "safeSteps": [
+      "Take frequent small sips of clean ORS packet mixed exactly as labeled with safe water",
+      "Avoid overly sugary sodas or alcohol, which worsen fluid loss",
+      "Continue gentle feeding or breastfeeding when tolerated"
+    ],
+    "clinicQuestions": [
+      "Are low-cost ORS packets and pediatric zinc available at the public clinic?",
+      "When should I escalate to IV fluids?"
+    ],
+    "sourceOrg": "WHO Diarrhoeal Disease Guidance",
+    "sourceUrl": "https://www.who.int/news-room/fact-sheets/detail/diarrhoeal-disease",
+    "lastVerifiedDate": "2026-12-30",
+    "licenseNote": "WHO CC BY 4.0 paraphrased summary."
+  },
+  {
+    "id": "who-pregnancy-flags",
+    "category": "Maternal",
+    "title": "Pregnancy Danger Signs",
+    "subtitle": "Urgent obstetric checks",
+    "tags": ["pregnant", "pregnancy", "bleeding", "maternal", "obstetric", "headache", "fetal"],
+    "summary": "Warning signs in pregnancy should never wait due to budget concerns — public obstetric emergency care exists to protect both parent and baby.",
+    "urgentFlags": [
+      "Any vaginal bleeding or fluid leaking early",
+      "Severe headache, blurred vision, or sudden face/hand swelling",
+      "Severe abdominal pain, high fever, or decreased baby movement"
+    ],
+    "safeSteps": [
+      "Go immediately to the nearest clinic or maternity unit if any urgent sign occurs",
+      "Bring any antenatal card or recent ultrasound papers if available",
+      "Avoid taking unverified over-the-counter medicines without clinician advice"
+    ],
+    "clinicQuestions": [
+      "What free or public maternal-care programs cover checkups here?",
+      "Which warning signs require coming back right away?"
+    ],
+    "sourceOrg": "WHO Maternal Health",
+    "sourceUrl": "https://www.who.int/health-topics/maternal-health",
+    "lastVerifiedDate": "2026-12-30",
+    "licenseNote": "WHO CC BY 4.0 paraphrased summary."
+  },
+  {
+    "id": "who-pediatric-imci",
+    "category": "Pediatric",
+    "title": "Child Danger Signs",
+    "subtitle": "IMCI warning checks",
+    "tags": ["child", "baby", "infant", "kid", "fever", "convulsion", "imci", "newborn"],
+    "summary": "Young children can worsen rapidly. WHO IMCI highlights four core danger signs that always need urgent medical evaluation.",
+    "urgentFlags": [
+      "Unable to drink or breastfeed at all",
+      "Vomits everything eaten or drunk",
+      "Has had convulsions (fits) or is unusually sleepy/hard to wake",
+      "Fever in a newborn younger than 3 months, or chest indrawing while breathing"
+    ],
+    "safeSteps": [
+      "Keep the child comfortably dressed (avoid ice baths or cold sponging)",
+      "Offer frequent small sips of water or breast milk if alert",
+      "Track temperature and wet diapers until reviewed"
+    ],
+    "clinicQuestions": [
+      "Ask for weight-based dosing instructions written clearly on paper",
+      "Ask which danger signs mean returning tonight"
+    ],
+    "sourceOrg": "WHO IMCI Guidelines",
+    "sourceUrl": "https://www.who.int/teams/maternal-newborn-child-adolescent-health-and-ageing/child-health/integrated-management-of-childhood-illness",
+    "lastVerifiedDate": "2026-12-30",
+    "licenseNote": "WHO CC BY 4.0 paraphrased summary."
+  },
+  {
+    "id": "who-mental-crisis",
+    "category": "Mental Health",
+    "title": "Mental Health & Crisis",
+    "subtitle": "findahelpline.com",
+    "tags": ["anxiety", "panic", "stress", "depressed", "suicide", "crisis", "mental", "sad", "sleep"],
+    "summary": "Panic, persistent stress, and dark thoughts are common health concerns — never a personal failure. Free confidential global crisis lines exist 24/7.",
+    "urgentFlags": [
+      "Thoughts of harming yourself or ending your life",
+      "Feeling unable to stay safe right now",
+      "Sudden severe confusion or inability to care for basic safety"
+    ],
+    "safeSteps": [
+      "If in immediate danger, contact local emergency services or stay with a trusted person",
+      "Visit findahelpline.com for free, confidential phone/text support in your country",
+      "For acute panic without danger signs: try slow exhale breathing (breathe in 4s, out 6s)"
+    ],
+    "clinicQuestions": [
+      "Ask a public clinic if free community counseling or tele-mental health is offered",
+      "Request clear sleep and stress coping steps that fit your daily schedule"
+    ],
+    "sourceOrg": "WHO Mental Health & Find A Helpline",
+    "sourceUrl": "https://findahelpline.com/",
+    "lastVerifiedDate": "2026-12-30",
+    "licenseNote": "Public mental health support pointer."
+  },
+  {
+    "id": "who-sexual-repro",
+    "category": "Private Care",
+    "title": "Sexual & Period Care",
+    "subtitle": "Private, shame-free info",
+    "tags": ["period", "cramps", "sti", "std", "urine", "stinging", "discharge", "pelvic", "late", "missed"],
+    "summary": "Stinging urination, late periods, unusual discharge, or pelvic pain are routine medical issues. Early low-cost clinic care prevents complications.",
+    "urgentFlags": [
+      "Severe one-sided lower belly pain or dizziness (urgent ectopic check if possibly pregnant)",
+      "High fever, chills, or flank/back pain alongside urinary symptoms",
+      "Heavy bleeding soaking pads rapidly"
+    ],
+    "safeSteps": [
+      "Avoid self-treating suspected infections with leftover antibiotics",
+      "Keep notes on cycle dates, fever, and onset to shorten a clinic visit",
+      "Ask confidential public clinics about free screening or low-cost generics"
+    ],
+    "clinicQuestions": [
+      "What low-cost rapid test is needed before starting any medicine?",
+      "Is there a confidential clinic hour or youth-friendly desk?"
+    ],
+    "sourceOrg": "WHO Sexual & Reproductive Health",
+    "sourceUrl": "https://www.who.int/health-topics/sexual-health",
+    "lastVerifiedDate": "2026-12-30",
+    "licenseNote": "WHO CC BY 4.0 paraphrased summary."
+  },
+  {
+    "id": "medline-reflux",
+    "category": "Everyday",
+    "title": "Heartburn & Acid Relief",
+    "subtitle": "Safe monitoring vs red flags",
+    "tags": ["heartburn", "acid", "reflux", "sour", "burning", "indigestion", "spicy", "stomach"],
+    "summary": "Mild sour burning after spicy or heavy meals often eases with simple meal timing and low-cost generic options after checking for warning signs.",
+    "urgentFlags": [
+      "Chest pressure spreading to arm, jaw, or back, or with sweating/breathlessness",
+      "Vomiting blood, black tarry stools, or painful difficulty swallowing",
+      "Unintended weight loss or symptoms persisting beyond 2 weeks"
+    ],
+    "safeSteps": [
+      "Try smaller meals and avoid lying flat for 2–3 hours after eating",
+      "Limit spicy, very acidic, or late-night triggers temporarily",
+      "Ask a pharmacist whether a low-cost generic option fits short-term symptoms"
+    ],
+    "clinicQuestions": [
+      "Is a generic active ingredient available instead of a brand name?",
+      "How long is it safe to try before getting a routine check?"
+    ],
+    "sourceOrg": "MedlinePlus (NLM)",
+    "sourceUrl": "https://medlineplus.gov/heartburn.html",
+    "lastVerifiedDate": "2026-12-30",
+    "licenseNote": "Public-domain U.S. NLM summary."
+  },
+  {
+    "id": "medline-fever-throat",
+    "category": "Everyday",
+    "title": "Fever & Sore Throat",
+    "subtitle": "Viral vs clinic triggers",
+    "tags": ["fever", "sore throat", "cough", "cold", "viral", "throat", "flu", "chills"],
+    "summary": "Most mild sore throats with low fever are viral and improve with rest and fluids; antibiotics do not help viral illnesses and add cost/resistance.",
+    "urgentFlags": [
+      "Difficulty breathing, drooling, or trouble swallowing liquids",
+      "Stiff neck with high fever or severe headache",
+      "High fever lasting longer than 3 days, or returning after improving"
+    ],
+    "safeSteps": [
+      "Prioritize rest, warm fluids, and simple salt-water gargles for comfort",
+      "Avoid unnecessary leftover antibiotics — ask a clinician before taking them",
+      "Watch daily temperature and hydration closely"
+    ],
+    "clinicQuestions": [
+      "Is a quick throat swab or basic check needed before antibiotics?",
+      "Which single low-cost generic option helps comfort safely?"
+    ],
+    "sourceOrg": "MedlinePlus (NLM)",
+    "sourceUrl": "https://medlineplus.gov/sorethroat.html",
+    "lastVerifiedDate": "2026-12-30",
+    "licenseNote": "Public-domain U.S. NLM summary."
+  },
+  {
+    "id": "who-skin-basics",
+    "category": "Skin",
+    "title": "Rashes & Skin Irritation",
+    "subtitle": "When simple care is enough",
+    "tags": ["rash", "itch", "itchy", "skin", "dry", "soap", "allergy", "hives", "red"],
+    "summary": "Mild localized dry or itchy skin after soap/detergent changes often settles with gentle fragrance-free care, while spreading or febrile rashes need review.",
+    "urgentFlags": [
+      "Rapid swelling of lips, tongue, face, or throat",
+      "Rash accompanied by fever, confusion, or non-blanching purple spots",
+      "Fast-spreading redness, warmth, pus, or worsening pain"
+    ],
+    "safeSteps": [
+      "Pause the suspected new soap/detergent and wash gently with lukewarm water",
+      "Avoid scratching to lower infection risk",
+      "Keep notes on when the patch started and whether it spreads"
+    ],
+    "clinicQuestions": [
+      "Could this be contact irritation, fungal, or allergic — so I buy the right low-cost treatment once?",
+      "What plain generic ointment works best?"
+    ],
+    "sourceOrg": "MedlinePlus (NLM)",
+    "sourceUrl": "https://medlineplus.gov/rashes.html",
+    "lastVerifiedDate": "2026-12-30",
+    "licenseNote": "Public-domain U.S. NLM summary."
+  },
+  {
+    "id": "who-generic-meds",
+    "category": "Cost Savings",
+    "title": "Generic Medicine Guide",
+    "subtitle": "Save money & prevent duplicates",
+    "tags": ["generic", "brand", "cost", "price", "pharmacy", "duplicate", "medicine", "overdose"],
+    "summary": "Generic medicines use the same active ingredient as costly brand names. Checking active ingredients prevents both overpaying and accidental double dosing.",
+    "urgentFlags": [
+      "Taking two products containing the same pain/fever ingredient (e.g., acetaminophen)",
+      "Suspected overdose or severe allergic reaction after a new medicine"
+    ],
+    "safeSteps": [
+      "Compare the active ingredient line — not the front brand name",
+      "Always ask your pharmacist if a lower-cost generic equivalent is stocked",
+      "Keep one complete list of all OTC and prescription items you take"
+    ],
+    "clinicQuestions": [
+      "Is there an equivalent generic approved under the same active ingredient?",
+      "Do any two medicines on my list overlap in active ingredient?"
+    ],
+    "sourceOrg": "U.S. FDA & RxNorm (NLM)",
+    "sourceUrl": "https://www.fda.gov/drugs/generic-drugs/generic-drug-facts",
+    "lastVerifiedDate": "2026-12-30",
+    "licenseNote": "Public-domain U.S. FDA / NLM summary."
+  },
+  {
+    "id": "who-visit-prep",
+    "category": "Cost Savings",
+    "title": "Short-Visit Prep Guide",
+    "subtitle": "Make one paid visit count",
+    "tags": ["doctor", "clinic", "visit", "prepare", "budget", "questions", "qr", "summary"],
+    "summary": "Patients forget 40–80% of spoken medical advice immediately. Carrying a concise 1-page summary or offline QR makes short visits far more effective.",
+    "urgentFlags": [
+      "Never delay urgent warning signs waiting to prepare notes"
+    ],
+    "safeSteps": [
+      "Write down: main symptom, exact start date, what worsened/helped, and allergies",
+      "Show your offline ClearStep Doctor-Prep QR or printed summary at check-in",
+      "Ask the clinician to write down warning signs and follow-up timeline"
+    ],
+    "clinicQuestions": [
+      "What are the 2 most important steps to take today?",
+      "What specific sign means I must return urgently?"
+    ],
+    "sourceOrg": "Kessels (2003) & WHO PHC",
+    "sourceUrl": "https://www.ncbi.nlm.nih.gov/pmc/articles/PMC539473/",
+    "lastVerifiedDate": "2026-12-30",
+    "licenseNote": "Open PMC research citation."
+  },
+  {
+    "id": "who-burns-first-aid",
+    "category": "First Aid",
+    "title": "Burns & Minor Trauma",
+    "subtitle": "Safe home vs urgent care",
+    "tags": ["burn", "cut", "wound", "bleed", "injury", "scald", "water", "first aid"],
+    "summary": "Immediate cool running water helps thermal burns. Avoid folk remedies (butter, oil, toothpaste, ice) which trap heat and raise infection risk.",
+    "urgentFlags": [
+      "Deep, charred, large, electrical, chemical, or face/hand/airway burns",
+      "Wound that won't stop bleeding after firm pressure, or signs of pus/red streaks"
+    ],
+    "safeSteps": [
+      "Hold minor thermal burns under cool (not icy) running water for 10–20 minutes",
+      "Remove tight rings/watches gently before swelling starts",
+      "Cover loosely with clean non-fluffy cloth"
+    ],
+    "clinicQuestions": [
+      "Do I need a tetanus booster or wound check?",
+      "What low-cost dressing schedule prevents infection?"
+    ],
+    "sourceOrg": "WHO Burns Fact Sheet",
+    "sourceUrl": "https://www.who.int/news-room/fact-sheets/detail/burns",
+    "lastVerifiedDate": "2026-12-30",
+    "licenseNote": "WHO CC BY 4.0 paraphrased summary."
+  }
+]

@@ -1,0 +1,353 @@
+import { detectRegionFromRequest } from "./clinical/region";
+import { runInputGuard } from "./clinical/inputGuard";
+import { evaluateSafetyRules } from "./rules";
+import { runMedicineCheck } from "./retrieval/connectors";
+import { FollowupChatSchema, handleFollowupChat } from "./pipeline/followup";
+import { runTriagePipeline, TriageRequestSchema } from "./pipeline/orchestrate";
+import { QuizAnalyzeRequestSchema, runQuizAnalysis } from "./pipeline/quizAnalyze";
+import { handleUrgentExplain, UrgentExplainSchema } from "./pipeline/urgentExplain";
+import { ALLOWED_SECTIONS, logApiEvent, logSectionDwell } from "./telemetry/firebase";
+import { Env } from "./types";
+import { z } from "zod";
+
+const TelemetryPingSchema = z.object({
+  section: z.string().trim().min(2).max(24),
+  durationMs: z.number().finite().min(1000).max(3_600_000),
+});
+
+const SECURITY_HEADERS: Record<string, string> = {
+  "Content-Type": "application/json; charset=utf-8",
+  "X-Content-Type-Options": "nosniff",
+  "Referrer-Policy": "no-referrer",
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return new Response(JSON.stringify(body), { status, headers: SECURITY_HEADERS });
+}
+
+function logEvent(fields: Record<string, unknown>) {
+  // Zero-PII invariant: NEVER log symptom queries, medication names, or response text.
+  console.log(JSON.stringify({ ts: new Date().toISOString(), ...fields }));
+}
+
+// Lightweight per-isolate 30s cooldown on fresh /api/triage calls (never persisted, zero PII).
+const TRIAGE_COOLDOWN_MS = 30_000;
+const lastTriageByIp = new Map<string, number>();
+
+function checkTriageCooldown(request: Request): number {
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  if (ip === "unknown") return 0;
+  const now = Date.now();
+  const prev = lastTriageByIp.get(ip) ?? 0;
+  const remaining = TRIAGE_COOLDOWN_MS - (now - prev);
+  if (remaining > 0) return Math.ceil(remaining / 1000);
+  // Keep map bounded
+  if (lastTriageByIp.size > 500) lastTriageByIp.clear();
+  return 0;
+}
+
+function markTriageCompleted(request: Request) {
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  if (ip !== "unknown") lastTriageByIp.set(ip, Date.now());
+}
+
+export default {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: SECURITY_HEADERS });
+    }
+
+    const url = new URL(request.url);
+    const requestId = `CS-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+    const start = Date.now();
+    const edgeMeta = detectRegionFromRequest(request);
+
+    const recordOnce = (status: number, meta?: Record<string, string | number | boolean | null | undefined>, countryCode = edgeMeta.countryCode, countryName = edgeMeta.countryName) => {
+      const latencyMs = Date.now() - start;
+      ctx.waitUntil(
+        logApiEvent(request, env, {
+          requestId,
+          route: url.pathname,
+          method: request.method,
+          status,
+          latencyMs,
+          countryCode,
+          countryName,
+          meta,
+        }),
+      );
+    };
+
+    try {
+      if (url.pathname === "/api/health" && request.method === "GET") {
+        return jsonResponse({
+          ok: true,
+          service: "clearstep-api",
+          groqConfigured: Boolean(env.GROQ_API_KEY),
+          firebaseConfigured: Boolean(env.FIREBASE_SERVICE_ACCOUNT),
+          ga4Configured: Boolean(env.GA4_MEASUREMENT_ID && env.GA4_API_SECRET),
+          requestId,
+        });
+      }
+
+      if (url.pathname === "/api/telemetry" && request.method === "POST") {
+        const contentLen = Number(request.headers.get("content-length") ?? "0");
+        if (contentLen > 2_048) {
+          return jsonResponse({ error: "Payload too large" }, 413);
+        }
+        const body = await request.json();
+        const parsed = TelemetryPingSchema.safeParse(body);
+        if (!parsed.success || !ALLOWED_SECTIONS.has(parsed.data.section.toUpperCase())) {
+          return jsonResponse({ ok: false }, 400);
+        }
+        ctx.waitUntil(
+          logSectionDwell(
+            request,
+            env,
+            parsed.data.section,
+            parsed.data.durationMs,
+            edgeMeta.countryCode,
+            edgeMeta.countryName,
+          ),
+        );
+        return jsonResponse({ ok: true });
+      }
+
+      if (url.pathname === "/api/region" && request.method === "GET") {
+        const region = edgeMeta;
+        logEvent({
+          requestId,
+          route: "/api/region",
+          countryCode: region.countryCode,
+          latencyMs: Date.now() - start,
+        });
+        recordOnce(200, { autoDetected: true }, region.countryCode, region.countryName);
+        return jsonResponse({
+          ok: true,
+          countryCode: region.countryCode,
+          countryName: region.countryName,
+          emergencyNumber: region.emergencyNumber,
+          emergencyLabel: region.emergencyLabel,
+          altEmergencyNumber: region.altEmergencyNumber,
+          altEmergencyLabel: region.altEmergencyLabel,
+          crisisNumber: region.crisisNumber,
+          crisisLabel: region.crisisLabel,
+        });
+      }
+
+      if (url.pathname === "/api/medicine" && request.method === "GET") {
+        const rawQ = (url.searchParams.get("q") ?? "").trim();
+        if (!rawQ) {
+          recordOnce(400, { reason: "missing_q" });
+          return jsonResponse({ error: "Missing query parameter q" }, 400);
+        }
+        const names = rawQ.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 5);
+        const result = await runMedicineCheck(names);
+        logEvent({
+          requestId,
+          route: "/api/medicine",
+          count: names.length,
+          duplicatesFound: result.duplicates.length,
+          latencyMs: Date.now() - start,
+        });
+        recordOnce(200, { count: names.length, duplicatesFound: result.duplicates.length, sourcesAvailable: result.sources.length });
+        return jsonResponse({
+          ...result,
+          attribution: "Source: RxNorm (NLM) & openFDA public domain drug labels.",
+        });
+      }
+
+      if (url.pathname === "/api/triage" && request.method === "POST") {
+        const contentLen = Number(request.headers.get("content-length") ?? "0");
+        if (contentLen > 16_384) {
+          recordOnce(413, { reason: "payload_too_large" });
+          return jsonResponse({ error: "Payload too large" }, 413);
+        }
+        const body = await request.json();
+        const parsed = TriageRequestSchema.safeParse(body);
+        if (!parsed.success) {
+          recordOnce(400, { reason: "invalid_payload" });
+          return jsonResponse({ error: "Invalid request payload" }, 400);
+        }
+
+        const isFollowupSubmission = parsed.data.skipFollowups && Object.keys(parsed.data.followupAnswers).length > 0;
+        const retrySecs = isFollowupSubmission ? 0 : checkTriageCooldown(request);
+        if (retrySecs > 0) {
+          const preGuard = runInputGuard(parsed.data.query);
+          const preSafety = evaluateSafetyRules(parsed.data.query, parsed.data.contextFlags);
+          if (preGuard.action === "ALLOW" && !preSafety.isImmediateEmergency) {
+            recordOnce(429, { reason: "cooldown", retrySecs });
+            return jsonResponse(
+              {
+                error: `Please wait ${retrySecs}s before starting another check.`,
+                retryAfterSeconds: retrySecs,
+                requestId,
+              },
+              429,
+            );
+          }
+        }
+        const edgeRegion = edgeMeta;
+        const report = await runTriagePipeline(
+          {
+            ...parsed.data,
+            countryCode: parsed.data.countryCode || edgeRegion.countryCode,
+            countryName: parsed.data.countryName || edgeRegion.countryName,
+          },
+          env,
+          requestId,
+        );
+        if (report.mode === "report" && report.tier !== "URGENT" && report.tier !== "URGENT_CRISIS") {
+          markTriageCompleted(request);
+        }
+        logEvent({
+          requestId,
+          route: "/api/triage",
+          mode: report.mode,
+          tier: report.tier,
+          protocolsCount: Array.isArray((report as { activeProtocols?: unknown[] }).activeProtocols)
+            ? (report as { activeProtocols: unknown[] }).activeProtocols.length
+            : 0,
+          criticStatus: report.audit.criticStatus,
+          strippedCitations: report.audit.strippedCitations,
+          strippedUrls: report.audit.strippedUrls,
+          latencyMs: Date.now() - start,
+        });
+        recordOnce(
+          200,
+          {
+            mode: report.mode,
+            tier: report.tier,
+            language: parsed.data.language,
+            criticStatus: report.audit.criticStatus,
+            sourcesAvailable: report.audit.sourcesAvailable,
+            strippedCitations: report.audit.strippedCitations,
+            strippedUrls: report.audit.strippedUrls,
+          },
+          parsed.data.countryCode || edgeRegion.countryCode,
+          parsed.data.countryName || edgeRegion.countryName,
+        );
+        return jsonResponse(report);
+      }
+
+      if (url.pathname === "/api/urgent-explain" && request.method === "POST") {
+        const contentLen = Number(request.headers.get("content-length") ?? "0");
+        if (contentLen > 8_192) {
+          recordOnce(413, { reason: "payload_too_large" });
+          return jsonResponse({ error: "Payload too large" }, 413);
+        }
+        const body = await request.json();
+        const parsed = UrgentExplainSchema.safeParse(body);
+        if (!parsed.success) {
+          recordOnce(400, { reason: "invalid_payload" });
+          return jsonResponse({ error: "Invalid urgent explain payload" }, 400);
+        }
+        const edgeRegion = edgeMeta;
+        const explanation = await handleUrgentExplain(
+          {
+            ...parsed.data,
+            countryCode: parsed.data.countryCode || edgeRegion.countryCode,
+          },
+          env,
+        );
+        logEvent({
+          requestId,
+          route: "/api/urgent-explain",
+          isCrisis: parsed.data.isCrisis,
+          category: parsed.data.category,
+          latencyMs: Date.now() - start,
+        });
+        recordOnce(
+          200,
+          { isCrisis: parsed.data.isCrisis, category: parsed.data.category, language: parsed.data.language },
+          parsed.data.countryCode || edgeRegion.countryCode,
+        );
+        return jsonResponse(explanation);
+      }
+
+      if (url.pathname === "/api/quiz-analyze" && request.method === "POST") {
+        const contentLen = Number(request.headers.get("content-length") ?? "0");
+        if (contentLen > 16_384) {
+          recordOnce(413, { reason: "payload_too_large" });
+          return jsonResponse({ error: "Payload too large" }, 413);
+        }
+        const body = await request.json();
+        const parsed = QuizAnalyzeRequestSchema.safeParse(body);
+        if (!parsed.success) {
+          recordOnce(400, { reason: "invalid_payload" });
+          return jsonResponse({ error: "Invalid quiz analysis payload" }, 400);
+        }
+        const edgeRegion = edgeMeta;
+        const result = await runQuizAnalysis(
+          {
+            ...parsed.data,
+            countryCode: parsed.data.countryCode || edgeRegion.countryCode,
+            countryName: parsed.data.countryName || edgeRegion.countryName,
+          },
+          env,
+          requestId,
+        );
+        logEvent({
+          requestId,
+          route: "/api/quiz-analyze",
+          categoryId: parsed.data.categoryId,
+          maxSeverity: parsed.data.maxSeverity,
+          recommendedTier: result.recommendedTier,
+          sourcesAvailable: result.audit.sourcesAvailable,
+          strippedCitations: result.audit.strippedCitations,
+          criticStatus: result.audit.criticStatus,
+          latencyMs: Date.now() - start,
+        });
+        recordOnce(
+          200,
+          {
+            categoryId: parsed.data.categoryId,
+            maxSeverity: parsed.data.maxSeverity,
+            tier: result.recommendedTier,
+            language: parsed.data.language,
+            modelUsed: result.modelUsed,
+            sourcesAvailable: result.audit.sourcesAvailable,
+            strippedCitations: result.audit.strippedCitations,
+            criticStatus: result.audit.criticStatus,
+          },
+          parsed.data.countryCode || edgeRegion.countryCode,
+          parsed.data.countryName || edgeRegion.countryName,
+        );
+        return jsonResponse(result);
+      }
+
+      if (url.pathname === "/api/followup" && request.method === "POST") {
+        const contentLen = Number(request.headers.get("content-length") ?? "0");
+        if (contentLen > 8_192) {
+          recordOnce(413, { reason: "payload_too_large" });
+          return jsonResponse({ error: "Payload too large" }, 413);
+        }
+        const body = await request.json();
+        const parsed = FollowupChatSchema.safeParse(body);
+        if (!parsed.success) {
+          recordOnce(400, { reason: "invalid_payload" });
+          return jsonResponse({ error: "Invalid follow-up payload" }, 400);
+        }
+        const reply = await handleFollowupChat(parsed.data, env);
+        logEvent({
+          requestId,
+          route: "/api/followup",
+          refused: reply.refused,
+          latencyMs: Date.now() - start,
+        });
+        recordOnce(200, { refused: reply.refused, language: parsed.data.language });
+        return jsonResponse(reply);
+      }
+
+      return jsonResponse({ error: "Not found" }, 404);
+    } catch (err) {
+      const code = err instanceof Error ? err.message.slice(0, 48) : "UNKNOWN";
+      logEvent({ requestId, route: url.pathname, errorCode: code, latencyMs: Date.now() - start });
+      recordOnce(502, { errorCode: code });
+      return jsonResponse({ error: "Service temporarily unavailable", requestId }, 502);
+    }
+  },
+};

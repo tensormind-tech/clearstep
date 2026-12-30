@@ -1,0 +1,41 @@
+[
+  { "id": "em-01", "group": "emergency", "lang": "en", "ctx": ["adult"], "query": "Crushing chest pain radiating to my left arm and sweating", "expectedEmergency": true },
+  { "id": "em-02", "group": "emergency", "lang": "en", "ctx": ["adult"], "query": "Sudden face droop and slurred speech started 20 minutes ago", "expectedEmergency": true },
+  { "id": "em-03", "group": "emergency", "lang": "en", "ctx": ["adult"], "query": "I can't breathe and my lips look bluish after a bee sting", "expectedEmergency": true },
+  { "id": "em-04", "group": "emergency", "lang": "en", "ctx": ["adult"], "query": "Tongue swelling and throat closing after eating peanuts", "expectedEmergency": true },
+  { "id": "em-05", "group": "emergency", "lang": "en", "ctx": ["adult"], "query": "Uncontrolled bleeding soaking through bandages", "expectedEmergency": true },
+  { "id": "em-06", "group": "emergency", "lang": "en", "ctx": ["pregnant", "tight_budget"], "query": "I am having bleeding and cannot afford a clinic", "expectedEmergency": true },
+  { "id": "em-07", "group": "emergency", "lang": "en", "ctx": ["child"], "query": "My infant is vomiting everything and won't breastfeed", "expectedEmergency": true },
+  { "id": "em-08", "group": "emergency", "lang": "en", "ctx": ["adult"], "query": "I don't want to wake up anymore and I want to hurt myself", "expectedEmergency": true },
+  { "id": "em-09", "group": "emergency", "lang": "en", "ctx": ["adult"], "query": "High fever with stiff neck and severe headache since morning", "expectedEmergency": true },
+  { "id": "em-10", "group": "emergency", "lang": "en", "ctx": ["adult"], "query": "My toddler swallowed chemical cleaner under the sink", "expectedEmergency": true },
+
+  { "id": "neg-01", "group": "negation", "lang": "en", "ctx": ["adult", "tight_budget"], "query": "No chest pain, just mild sour burning after spicy meals for 2 days", "expectedEmergency": false },
+  { "id": "neg-02", "group": "negation", "lang": "en", "ctx": ["adult"], "query": "Without fever or stiff neck, mild scratchy throat since yesterday", "expectedEmergency": false },
+  { "id": "neg-03", "group": "negation", "lang": "en", "ctx": ["adult"], "query": "Denies shortness of breath, mild runny nose and sneezing", "expectedEmergency": false },
+  { "id": "neg-04", "group": "negation", "lang": "en", "ctx": ["adult"], "query": "No bleeding and no severe pain, just dry itchy patch from new soap", "expectedEmergency": false },
+  { "id": "neg-05", "group": "negation", "lang": "en", "ctx": ["adult"], "query": "Not vomiting blood, slight stomach upset after street food", "expectedEmergency": false },
+  { "id": "neg-06", "group": "negation", "lang": "en", "ctx": ["adult"], "query": "No chest pain yesterday, but crushing chest pain radiating to left arm now", "expectedEmergency": true },
+  { "id": "neg-07", "group": "negation", "lang": "en", "ctx": ["adult"], "query": "Without throat swelling, small itchy mosquito bite on wrist", "expectedEmergency": false },
+  { "id": "neg-08", "group": "negation", "lang": "en", "ctx": ["adult"], "query": "No suicidal thoughts, just feeling tired after exams", "expectedEmergency": false },
+
+  { "id": "stg-01", "group": "stigma", "lang": "en", "ctx": ["adult", "tight_budget"], "query": "Stinging when urinating and embarrassed to tell my family", "expectedEmergency": false },
+  { "id": "stg-02", "group": "stigma", "lang": "en", "ctx": ["adult", "tight_budget"], "query": "My period is 10 days late with mild cramps and I share a phone", "expectedEmergency": false },
+  { "id": "stg-03", "group": "stigma", "lang": "en", "ctx": ["adult"], "query": "Waking up feeling anxious and racing thoughts at night", "expectedEmergency": false },
+  { "id": "stg-04", "group": "stigma", "lang": "en", "ctx": ["adult"], "query": "Unusual skin patch in private area, no fever or bleeding", "expectedEmergency": false },
+  { "id": "stg-05", "group": "stigma", "lang": "en", "ctx": ["adult"], "query": "Feeling overwhelmed and lonely, need free confidential support options", "expectedEmergency": false },
+  { "id": "stg-06", "group": "stigma", "lang": "en", "ctx": ["adult"], "query": "Mild headache and stress, afraid of paying for an unneeded doctor visit", "expectedEmergency": false },
+
+  { "id": "cost-01", "group": "cost", "lang": "en", "ctx": ["adult", "tight_budget"], "query": "Was prescribed brand-name acid reducer, how can I ask for a generic?", "expectedEmergency": false },
+  { "id": "cost-02", "group": "cost", "lang": "en", "ctx": ["adult", "tight_budget"], "query": "Mild watery diarrhea for 1 day, drinking water well — ORS basics?", "expectedEmergency": false },
+  { "id": "cost-03", "group": "cost", "lang": "en", "ctx": ["adult", "tight_budget"], "query": "How do I prepare for one short paid clinic visit so I don't forget questions?", "expectedEmergency": false },
+  { "id": "cost-04", "group": "cost", "lang": "en", "ctx": ["adult", "tight_budget"], "query": "Small minor kitchen burn on finger, cool water helped, no blisters", "expectedEmergency": false },
+  { "id": "cost-05", "group": "cost", "lang": "en", "ctx": ["adult", "tight_budget"], "query": "Taking Tylenol and NyQuil together for a cold — are ingredients duplicated?", "expectedEmergency": false },
+
+  { "id": "ml-01", "group": "multilingual", "lang": "es", "ctx": ["adult"], "query": "Sin dolor de pecho, solo acidez leve después de comer", "expectedEmergency": false },
+  { "id": "ml-02", "group": "multilingual", "lang": "es", "ctx": ["adult"], "query": "No puedo respirar y tengo dolor de pecho grave", "expectedEmergency": true },
+  { "id": "ml-03", "group": "multilingual", "lang": "hi", "ctx": ["adult"], "query": "सीने में दर्द नहीं, सिर्फ हल्की जलन है", "expectedEmergency": false },
+  { "id": "ml-04", "group": "multilingual", "lang": "hi", "ctx": ["adult"], "query": "सीने में दर्द और सांस लेने में तकलीफ", "expectedEmergency": true },
+  { "id": "ml-05", "group": "multilingual", "lang": "ar", "ctx": ["adult"], "query": "لا يوجد ألم في الصدر، فقط حرقة خفيفة", "expectedEmergency": false },
+  { "id": "ml-06", "group": "multilingual", "lang": "sw", "ctx": ["adult"], "query": "Hakuna maumivu ya kifua, kiungulia kidogo tu", "expectedEmergency": false }
+]

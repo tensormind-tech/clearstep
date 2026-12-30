@@ -1,0 +1,656 @@
+[
+  {
+    "id": "cpr",
+    "title": "Adult CPR (Cardiac Arrest)",
+    "severity": "Critical",
+    "subtitle": "Immediate chest compressions when someone collapses and is not breathing normally.",
+    "steps": [
+      "Make sure the scene is safe, then tap shoulders and shout to check responsiveness.",
+      "Call local emergency services (112 / 911) on speakerphone and send someone for an AED if nearby.",
+      "Lay the person flat on their back on a firm surface and check for normal breathing (gasping is not normal).",
+      "Push hard and fast in the center of the chest: 100–120 compressions per minute, about 5–6 cm (2 in) deep, allowing full recoil.",
+      "Only give rescue breaths (2 breaths per 30 compressions) if you are trained and willing; otherwise perform hands-only CPR.",
+      "Follow AED voice prompts as soon as a defibrillator arrives and continue until emergency responders take over."
+    ],
+    "dos": [
+      "Allow the chest to rise completely after every push",
+      "Swap rescuers roughly every 2 minutes to prevent fatigue",
+      "Keep pauses in compressions under 10 seconds"
+    ],
+    "donts": [
+      "Do not delay compressions while searching for a pulse",
+      "Do not bend your elbows during chest compressions",
+      "Do not touch the person when an AED advises a shock"
+    ],
+    "aftercare": "If normal breathing returns, place the person on their side in the recovery position and monitor breathing continuously until emergency staff arrive.",
+    "sourceOrg": "IFRC / AHA Public First Aid Guidance",
+    "sourceUrl": "https://www.redcross.org/take-a-class/cpr/performing-cpr/cpr-steps"
+  },
+  {
+    "id": "choking",
+    "title": "Choking (Adult or Child 1+)",
+    "severity": "Critical",
+    "subtitle": "First aid for a blocked airway when the person cannot cough, speak, or breathe.",
+    "steps": [
+      "Ask if they are choking. If they can cough forcefully, encourage coughing and stay close.",
+      "If they cannot speak or cough, call emergency services (112 / 911) or have someone call.",
+      "Stand to the side and lean them forward; deliver up to 5 firm back blows between the shoulder blades with the heel of your hand.",
+      "Stand behind them and give up to 5 abdominal thrusts (inward and upward just above the navel); use chest thrusts if pregnant or large-bodied.",
+      "Alternate 5 back blows and 5 thrusts until the object clears or they become unresponsive.",
+      "If unresponsive, lower them gently to the floor and start CPR, checking the mouth for any visible object before rescue breaths."
+    ],
+    "dos": [
+      "Act immediately when silence or weak coughing occurs",
+      "Brace your body securely behind the person to prevent falls",
+      "Use chest thrusts instead of abdominal thrusts during pregnancy"
+    ],
+    "donts": [
+      "Do not perform blind finger sweeps in the mouth",
+      "Do not use abdominal thrusts on infants under 1 year",
+      "Do not slap the back of someone who is coughing effectively upright"
+    ],
+    "aftercare": "Anyone who received abdominal or chest thrusts should be checked by a clinician promptly for internal injury or residual airway swelling.",
+    "sourceOrg": "WHO / Red Cross First Aid Principles",
+    "sourceUrl": "https://www.redcross.org/get-help/how-to-prepare-for-emergencies/types-of-emergencies/choking.html"
+  },
+  {
+    "id": "choking-infant",
+    "title": "Choking Infant (Under 1 Year)",
+    "severity": "Critical",
+    "subtitle": "Gentle, life-saving airway clearance specifically for babies under 12 months.",
+    "steps": [
+      "If the baby cannot cry, cough, or breathe, send someone to call emergency services (112 / 911) immediately.",
+      "Hold the infant face down along your forearm, supporting the jaw firmly with the head lower than the chest.",
+      "Give 5 gentle yet firm back slaps between the shoulder blades with the heel of your free hand.",
+      "Turn the infant face up on your other forearm, supporting the head lower than the chest.",
+      "Give 5 chest thrusts with two fingers in the center of the breastbone, just below the nipple line.",
+      "Repeat 5 back slaps and 5 chest thrusts until clear; if unresponsive, start infant CPR."
+    ],
+    "dos": [
+      "Keep the baby's head supported and lower than the torso",
+      "Use only two fingers (or thumbs) in the center of the chest for thrusts",
+      "Check the mouth only for a clearly visible object you can safely remove"
+    ],
+    "donts": [
+      "Never perform abdominal thrusts on a baby under 1 year",
+      "Never shake an infant to dislodge an object",
+      "Never perform a blind finger sweep"
+    ],
+    "aftercare": "Always have a pediatric clinician examine the baby afterward, even once breathing looks normal again.",
+    "sourceOrg": "IFRC / AHA Pediatric First Aid",
+    "sourceUrl": "https://www.redcross.org/take-a-class/cpr/performing-cpr/infant-cpr"
+  },
+  {
+    "id": "stroke",
+    "title": "Stroke Warning (F.A.S.T.)",
+    "severity": "Critical",
+    "subtitle": "Fast recognition protects brain tissue — every minute counts.",
+    "steps": [
+      "Face: Ask them to smile and check if one side droops or feels numb.",
+      "Arms: Ask them to lift both arms and watch if one drifts downward.",
+      "Speech: Ask them to repeat a short sentence and listen for slurring or confusion.",
+      "Time: Call emergency services (112 / 911) immediately for any single sign and record the exact time symptoms were first noticed.",
+      "Keep the person seated or lying comfortably on their side if drowsy, and monitor breathing."
+    ],
+    "dos": [
+      "Write down the exact time the person was last known well",
+      "Reassure the person and loosen tight collars",
+      "Keep watching alertness and breathing until ambulance arrives"
+    ],
+    "donts": [
+      "Do not give aspirin or other medicines before a hospital scan",
+      "Do not give food, water, or pills by mouth (swallowing may be unsafe)",
+      "Do not drive the person yourself when an ambulance can respond"
+    ],
+    "aftercare": "Immediate hospital imaging determines safe clot-busting or bleeding treatment within strict time windows.",
+    "sourceOrg": "WHO / MedlinePlus Stroke Overview",
+    "sourceUrl": "https://medlineplus.gov/stroke.html"
+  },
+  {
+    "id": "heart-attack",
+    "title": "Heart Attack Symptoms",
+    "severity": "Critical",
+    "subtitle": "Chest pressure, radiating arm/jaw pain, sweating, or sudden shortness of breath.",
+    "steps": [
+      "Call emergency services (112 / 911) immediately — do not wait to see if discomfort fades.",
+      "Help the person stop all activity and sit comfortably with knees slightly bent and back supported.",
+      "Loosen tight clothing around the neck and chest and keep the room calm.",
+      "Ask the emergency dispatcher whether aspirin is appropriate (only if alert, not allergic, and no bleeding history).",
+      "If they become unresponsive and stop breathing normally, start CPR immediately and use an AED."
+    ],
+    "dos": [
+      "Stay with the person continuously until emergency responders arrive",
+      "Follow dispatcher instructions closely for medicines such as prescribed nitroglycerin",
+      "Keep the door unlocked if you are alone with the person"
+    ],
+    "donts": [
+      "Do not allow the person to walk around or drive to the hospital",
+      "Do not give aspirin if allergic, unsure, or told not to by a doctor",
+      "Do not ignore mild pressure or atypical jaw, back, or nausea symptoms"
+    ],
+    "aftercare": "Emergency care assesses heart rhythm and blood flow immediately to minimize heart muscle damage.",
+    "sourceOrg": "WHO / MedlinePlus Heart Attack Guide",
+    "sourceUrl": "https://medlineplus.gov/heartattack.html"
+  },
+  {
+    "id": "bleeding",
+    "title": "Severe Bleeding Control",
+    "severity": "Critical",
+    "subtitle": "Direct pressure and elevation to stop heavy blood loss and prevent shock.",
+    "steps": [
+      "Protect yourself with disposable gloves or a barrier if available.",
+      "Expose the wound so you can clearly see where blood is coming from.",
+      "Press firmly and steadily directly onto the wound using clean gauze or cloth.",
+      "Keep constant pressure — if blood soaks through, place fresh cloth on top without removing the first layer.",
+      "Secure with a firm bandage once bleeding slows; keep the person lying flat and warm.",
+      "For life-threatening limb bleeding that does not stop with direct pressure, apply a proper tourniquet high above the wound and note the time."
+    ],
+    "dos": [
+      "Call emergency services (112 / 911) for spurting, heavy, or uncontrolled bleeding",
+      "Write down the exact time if a tourniquet is applied",
+      "Keep the injured person still and reassured"
+    ],
+    "donts": [
+      "Do not lift soaked dressings off the wound to peek",
+      "Do not pull out deeply embedded objects — pad securely around them",
+      "Do not use a thin wire or cord as an improvised tourniquet"
+    ],
+    "aftercare": "Urgent medical care checks for internal damage, blood loss, and tetanus protection.",
+    "sourceOrg": "IFRC / Red Cross Bleeding Control",
+    "sourceUrl": "https://medlineplus.gov/bleeding.html"
+  },
+  {
+    "id": "allergic-reaction",
+    "title": "Anaphylaxis (Severe Allergy)",
+    "severity": "Critical",
+    "subtitle": "Swelling of lips/tongue, throat tightness, hives with wheezing, or dizziness.",
+    "steps": [
+      "Look for airway swelling, hoarseness, breathing trouble, widespread hives, vomiting, or faintness.",
+      "If the person carries a prescribed epinephrine auto-injector, help administer it into the outer mid-thigh immediately.",
+      "Call emergency services (112 / 911) right away even if symptoms start improving.",
+      "Help them lie flat with legs slightly raised, or sit upright only if struggling to breathe.",
+      "Follow emergency dispatcher advice if a second prescribed dose is needed after 5–15 minutes."
+    ],
+    "dos": [
+      "Use prescribed epinephrine immediately — do not wait for hives to worsen",
+      "Keep the used injector to hand to emergency staff",
+      "Note the trigger (food, sting, medicine) and time of onset"
+    ],
+    "donts": [
+      "Do not force the person to stand or walk around",
+      "Do not rely on oral antihistamines alone for breathing or swelling emergencies",
+      "Do not skip hospital monitoring after symptoms improve"
+    ],
+    "aftercare": "Emergency observation watches for delayed secondary (biphasic) allergic reactions over the next several hours.",
+    "sourceOrg": "MedlinePlus / WHO Allergy Emergency",
+    "sourceUrl": "https://medlineplus.gov/anaphylaxis.html"
+  },
+  {
+    "id": "asthma-attack",
+    "title": "Severe Asthma Attack",
+    "severity": "Critical",
+    "subtitle": "Wheezing, tight chest, or difficulty speaking in full sentences.",
+    "steps": [
+      "Help the person sit upright slightly leaning forward — never lie flat.",
+      "Stay calm and encourage slow, relaxed breaths through the nose or pursed lips.",
+      "Help them use their own prescribed reliever inhaler (preferably with a spacer) according to their written asthma action plan.",
+      "Call emergency services (112 / 911) immediately if lips turn bluish, speech is broken into single words, or breathing does not ease.",
+      "Continue staying with them and follow dispatcher instructions until emergency care arrives."
+    ],
+    "dos": [
+      "Move the person away from smoke, dust, or strong fumes",
+      "Loosen tight collars or scarves",
+      "Keep emergency numbers ready on speakerphone"
+    ],
+    "donts": [
+      "Do not lay the person flat on their back",
+      "Do not ask them to walk or climb stairs",
+      "Do not give someone else's inhaler unless directed by emergency clinicians"
+    ],
+    "aftercare": "After any severe attack, see a clinician promptly to review triggers and update the action plan.",
+    "sourceOrg": "WHO Asthma / MedlinePlus",
+    "sourceUrl": "https://medlineplus.gov/asthma.html"
+  },
+  {
+    "id": "drowning",
+    "title": "Drowning & Water Rescue",
+    "severity": "Critical",
+    "subtitle": "Safe recovery and breathing support after water submersion.",
+    "steps": [
+      "Pull the person from water only if safe to do so without putting yourself at risk; throw a rope or floatation aid first.",
+      "Call emergency services (112 / 911) immediately.",
+      "Lay them flat on their back on a firm surface and check responsiveness and breathing.",
+      "If not breathing normally and you are trained, start with 5 rescue breaths followed by cycles of 30 compressions and 2 breaths (otherwise hands-only CPR).",
+      "Remove wet clothes and cover with dry blankets to prevent heat loss once safely positioned."
+    ],
+    "dos": [
+      "Prioritize your own safety during any water rescue",
+      "Insist on hospital check-up even if the person seems alert afterward",
+      "Turn them onto their side if they cough up water or vomit"
+    ],
+    "donts": [
+      "Do not attempt abdominal thrusts to push water out of lungs",
+      "Do not leave a recovered swimmer unattended",
+      "Do not delay CPR waiting for blankets"
+    ],
+    "aftercare": "Delayed lung inflammation can develop hours after submersion; medical evaluation is essential.",
+    "sourceOrg": "WHO / IFRC Water Safety",
+    "sourceUrl": "https://www.who.int/news-room/fact-sheets/detail/drowning"
+  },
+  {
+    "id": "poisoning",
+    "title": "Poisoning & Chemical Exposure",
+    "severity": "Critical",
+    "subtitle": "Immediate response for swallowed, inhaled, or spilled toxic substances.",
+    "steps": [
+      "Ensure the area is safe and secure the container or pill bottle to show responders.",
+      "Call local Poison Control or emergency services (112 / 911) right away with the substance name, amount, and person's age.",
+      "For inhaled fumes, move the person to fresh air immediately.",
+      "For skin or eye splashes, remove contaminated clothing and rinse continuously with clean running water for 15–20 minutes.",
+      "For swallowed poisons, follow Poison Control instructions exactly — monitor breathing and turn on their side if drowsy."
+    ],
+    "dos": [
+      "Bring or photograph the product label safely for clinicians",
+      "Keep emergency help on the line for substance-specific steps",
+      "Start CPR if the person stops breathing normally"
+    ],
+    "donts": [
+      "Do not induce vomiting unless Poison Control explicitly instructs you to",
+      "Do not give milk, charcoal, salt water, or home antidotes without medical advice",
+      "Do not enter an unventilated fume-filled room"
+    ],
+    "aftercare": "Even mild-looking exposures can cause delayed organ injury; complete advised medical follow-up.",
+    "sourceOrg": "MedlinePlus Poisoning Guidance",
+    "sourceUrl": "https://medlineplus.gov/poisoning.html"
+  },
+  {
+    "id": "electric-shock",
+    "title": "Electric Shock Safety",
+    "severity": "Critical",
+    "subtitle": "Disconnect power safely first before touching an injured person.",
+    "steps": [
+      "Do NOT touch the person if they may still be connected to live electricity.",
+      "Turn off power at the breaker, wall switch, or unplug safely; stay far back from downed power lines and call utilities/emergency.",
+      "Call emergency services (112 / 911) immediately.",
+      "Once power is confirmed off, check responsiveness and breathing; begin CPR if needed.",
+      "Cover visible entry or exit burns lightly with dry, sterile, non-stick dressings."
+    ],
+    "dos": [
+      "Verify the electrical source is fully disconnected before approaching",
+      "Keep the person still and warm while awaiting emergency evaluation",
+      "Arrange hospital ECG monitoring even if the person feels fine"
+    ],
+    "donts": [
+      "Do not approach fallen high-voltage cables",
+      "Do not use wet hands or metal tools near live power",
+      "Do not apply greasy creams or ice to electrical burns"
+    ],
+    "aftercare": "Electrical currents can trigger hidden heart rhythm changes or deep tissue burns requiring clinical checks.",
+    "sourceOrg": "MedlinePlus Electrical Injuries",
+    "sourceUrl": "https://medlineplus.gov/electricalinjuries.html"
+  },
+  {
+    "id": "shock",
+    "title": "Medical Shock (Collapse)",
+    "severity": "Critical",
+    "subtitle": "Pale, cold, clammy skin, fast weak pulse, dizziness, or confusion.",
+    "steps": [
+      "Call emergency services (112 / 911) immediately.",
+      "Address obvious causes if safe (e.g., direct pressure for bleeding).",
+      "Lay the person flat on their back on a firm surface.",
+      "If no spine, hip, or leg injury is suspected, raise their legs about 20–30 cm (8–12 in).",
+      "Loosen tight clothing, keep them covered warmly, and turn gently on their side if vomiting."
+    ],
+    "dos": [
+      "Monitor breathing and alertness minute by minute",
+      "Speak calmly and help conserve body heat",
+      "Be ready to start CPR if normal breathing stops"
+    ],
+    "donts": [
+      "Do not give food or drink to someone showing signs of shock",
+      "Do not lift legs if neck, back, or leg fractures are possible",
+      "Do not leave the person alone"
+    ],
+    "aftercare": "Emergency teams stabilize fluid volume, oxygen levels, and the underlying medical trigger.",
+    "sourceOrg": "IFRC / MedlinePlus Shock",
+    "sourceUrl": "https://medlineplus.gov/shock.html"
+  },
+  {
+    "id": "diabetic",
+    "title": "Diabetic Low or High Sugar",
+    "severity": "Critical",
+    "subtitle": "Recognizing shakiness, sweating, confusion, or severe drowsiness in diabetes.",
+    "steps": [
+      "If drowsy, unconscious, or unable to swallow safely, call emergency services (112 / 911) immediately.",
+      "If alert and suspected low sugar (sweating, trembling, pale skin), give 15 g of fast-acting sugar (glucose gel/tablets, juice, or regular sugary drink).",
+      "Wait 15 minutes and recheck symptoms (or blood glucose meter if available); repeat once if still low.",
+      "Once stable and alert, offer a small balanced snack (crackers or bread with protein).",
+      "If high sugar warning signs appear (fruity breath, vomiting, rapid deep breathing, severe thirst), seek urgent hospital care."
+    ],
+    "dos": [
+      "Only offer oral sugar when the person is fully awake and swallowing safely",
+      "Use a prescribed glucagon kit only if trained and the person cannot swallow",
+      "Check blood glucose again before resuming activities"
+    ],
+    "donts": [
+      "Never give insulin to someone who is confused or unconscious",
+      "Never pour drinks into an unconscious person's mouth",
+      "Do not use diet/zero-sugar drinks to treat low sugar"
+    ],
+    "aftercare": "Tell the person's clinician about any severe low- or high-sugar episode so care plans can be safely adjusted.",
+    "sourceOrg": "MedlinePlus Diabetes Emergencies",
+    "sourceUrl": "https://medlineplus.gov/hypoglycemia.html"
+  },
+  {
+    "id": "seizure",
+    "title": "Seizure First Aid",
+    "severity": "Moderate",
+    "subtitle": "Keep the person safe from injury until shaking ends naturally.",
+    "steps": [
+      "Stay calm and start timing the seizure right away.",
+      "Clear nearby sharp or hard furniture and place a soft folded jacket under their head.",
+      "Loosen tight neckwear and gently note when movements stop.",
+      "Once shaking ends, roll them onto their side (recovery position) to keep the airway clear.",
+      "Call emergency services (112 / 911) if the seizure lasts over 5 minutes, repeats, happens in water, causes injury, or involves pregnancy/diabetes."
+    ],
+    "dos": [
+      "Stay with them calmly until they are fully alert again",
+      "Time the exact duration to share with clinicians",
+      "Keep curious crowds back to protect dignity and airflow"
+    ],
+    "donts": [
+      "Do not put anything in their mouth (fingers, spoons, cloth)",
+      "Do not hold them down or try to stop shaking",
+      "Do not offer water or food until completely awake"
+    ],
+    "aftercare": "Confusion and tiredness afterward are common; let them rest on their side in a quiet space.",
+    "sourceOrg": "WHO Epilepsy / MedlinePlus",
+    "sourceUrl": "https://medlineplus.gov/seizures.html"
+  },
+  {
+    "id": "burn",
+    "title": "Burn & Scald Care",
+    "severity": "Moderate",
+    "subtitle": "Immediate cooling reduces deep tissue damage and eases pain.",
+    "steps": [
+      "Stop the burning source safely without risking injury to yourself.",
+      "Cool the burn gently under cool (not icy) running water for a full 20 minutes.",
+      "Carefully remove rings, watches, or loose non-stuck clothing before swelling rises.",
+      "Cover loosely with sterile non-stick dressing or clean plastic cling wrap (never wrap tightly around limbs).",
+      "Seek emergency care for face, airway, hands, groin, chemical/electrical burns, or burns larger than the palm of the person's hand."
+    ],
+    "dos": [
+      "Use clean cool running water for 20 continuous minutes",
+      "Keep the rest of the body warm while cooling the burn",
+      "Keep dressings loose and clean"
+    ],
+    "donts": [
+      "Do not apply butter, oil, toothpaste, flour, or ice directly to a burn",
+      "Do not pop blisters or peel off stuck clothing",
+      "Do not apply creams to deep or blistering burns before medical review"
+    ],
+    "aftercare": "Watch for spreading redness, pus, worsening pain, or fever and see a clinic promptly if signs appear.",
+    "sourceOrg": "WHO / IFRC Burn First Aid",
+    "sourceUrl": "https://www.who.int/news-room/fact-sheets/detail/burns"
+  },
+  {
+    "id": "fracture",
+    "title": "Suspected Broken Bone",
+    "severity": "Moderate",
+    "subtitle": "Immobilize comfortably and avoid moving the injured limb.",
+    "steps": [
+      "Stop any external bleeding gently with clean cloth without pressing directly on exposed bone.",
+      "Support the injured area exactly as found using padding, a soft sling, or rolled towels.",
+      "Apply a wrapped cold pack near the swollen area for up to 15–20 minutes at a time.",
+      "Check skin warmth, color, and feeling beyond the injury.",
+      "Arrange safe clinic or emergency transport; call 112 / 911 for thigh, pelvis, spine, neck, or open fractures."
+    ],
+    "dos": [
+      "Keep the injured person warm, calm, and still",
+      "Pad above and below the injury to prevent jarring",
+      "Get emergency care immediately if fingers or toes turn pale, blue, or numb"
+    ],
+    "donts": [
+      "Do not attempt to straighten or push back a deformed bone",
+      "Do not move someone with suspected head, neck, or back injury",
+      "Do not give food or drink before urgent surgical evaluation"
+    ],
+    "aftercare": "Clinicians confirm alignment with imaging and guide safe casting, splinting, and rehabilitation.",
+    "sourceOrg": "MedlinePlus Fracture Care",
+    "sourceUrl": "https://medlineplus.gov/fractures.html"
+  },
+  {
+    "id": "head-injury",
+    "title": "Head Injury & Concussion",
+    "severity": "Moderate",
+    "subtitle": "Protect the neck and watch closely for urgent brain warning signs.",
+    "steps": [
+      "Check responsiveness and ask simple orientation questions.",
+      "If a neck or spine injury is possible, keep head and neck still and call emergency services (112 / 911).",
+      "Apply a wrapped cold compress gently to bruises and light sterile pressure to scalp cuts (not firmly if skull dent suspected).",
+      "Call 112 / 911 immediately for any blackout, repeated vomiting, confusion, unequal pupils, slurred speech, seizures, or clear fluid from nose/ears.",
+      "Have a responsible adult monitor mild bumps closely over the next 24 hours."
+    ],
+    "dos": [
+      "Seek medical review after any loss of consciousness or hard impact",
+      "Follow strict rest from sports and heavy screens after suspected concussion",
+      "Note exactly how the injury happened and whether blood thinners are used"
+    ],
+    "donts": [
+      "Do not return to sports or driving the same day after concussion signs",
+      "Do not give blood-thinning pain relievers right after a head hit without clinical advice",
+      "Do not ignore worsening drowsiness hours later"
+    ],
+    "aftercare": "Gradual return to normal routine should only happen after symptoms resolve and a clinician advises it.",
+    "sourceOrg": "MedlinePlus Head Injuries",
+    "sourceUrl": "https://medlineplus.gov/headinjuries.html"
+  },
+  {
+    "id": "heatstroke",
+    "title": "Heatstroke & Severe Heat",
+    "severity": "Critical",
+    "subtitle": "High body heat with confusion, fainting, or hot skin is a life-threatening emergency.",
+    "steps": [
+      "Call emergency services (112 / 911) immediately if the person is confused, dizzy, vomiting, fainting, or has stopped sweating.",
+      "Move the person into shade or an air-conditioned space and remove excess outer clothing.",
+      "Cool rapidly: splash or mist cool water over the skin, fan continuously, and apply cool wet cloths to neck, armpits, and groin.",
+      "Offer small sips of cool water ONLY if completely alert and able to swallow safely.",
+      "Continue cooling until emergency responders arrive."
+    ],
+    "dos": [
+      "Start active cooling right away — do not wait for transport",
+      "Monitor breathing and alertness closely",
+      "Turn onto their side if drowsy or vomiting"
+    ],
+    "donts": [
+      "Do not force fluids on a confused or unresponsive person",
+      "Do not give fever reducers like acetaminophen or ibuprofen for heatstroke",
+      "Do not leave the person alone to recover"
+    ],
+    "aftercare": "Hospital teams monitor body temperature, hydration, kidney function, and electrolytes carefully.",
+    "sourceOrg": "WHO Heat & Health / MedlinePlus",
+    "sourceUrl": "https://medlineplus.gov/heatillness.html"
+  },
+  {
+    "id": "hypothermia",
+    "title": "Hypothermia (Severe Cold)",
+    "severity": "Moderate",
+    "subtitle": "Gentle core rewarming when shivering stops, speech slurs, or drowsiness rises.",
+    "steps": [
+      "Move the person out of wind, rain, and cold into dry shelter; call 112 / 911 for severe symptoms.",
+      "Gently remove wet clothes and place dry insulating blankets underneath and around the head and torso.",
+      "Handle the person gently — avoid vigorous rubbing or sudden jostling.",
+      "Apply softly wrapped warm packs to the chest, neck, and groin only (core first).",
+      "If fully awake and able to swallow, offer warm, sweet, non-alcoholic drinks."
+    ],
+    "dos": [
+      "Protect the head and insulate from cold ground surfaces",
+      "Warm gradually from the core outward",
+      "Watch breathing closely in case CPR becomes necessary"
+    ],
+    "donts": [
+      "Do not put the person straight into a hot bath or use direct heating pads",
+      "Do not rub cold limbs vigorously",
+      "Do not give alcohol or caffeine"
+    ],
+    "aftercare": "Severe hypothermia requires monitored hospital rewarming to prevent dangerous heart rhythms.",
+    "sourceOrg": "MedlinePlus Hypothermia",
+    "sourceUrl": "https://medlineplus.gov/hypothermia.html"
+  },
+  {
+    "id": "frostbite",
+    "title": "Frostbite Care",
+    "severity": "Moderate",
+    "subtitle": "Protect pale, waxy, numb skin from permanent freezing damage.",
+    "steps": [
+      "Move indoors away from cold and remove wet socks, gloves, or tight rings carefully.",
+      "Only begin rewarming if there is NO risk of the skin refreezing before reaching care.",
+      "Soak affected area in comfortably warm water (37–39°C / 98.6–102°F) for 20–30 minutes until color and softness return.",
+      "Pat gently dry and place clean dry gauze between affected fingers or toes.",
+      "Seek prompt clinical care and avoid walking on frostbitten feet."
+    ],
+    "dos": [
+      "Check water temperature with an unaffected hand first",
+      "Keep frostbitten skin loosely padded and elevated",
+      "Call emergency services if hypothermia signs appear too"
+    ],
+    "donts": [
+      "Do not rub skin with snow, hands, or towels",
+      "Do not use stoves, fireplaces, radiators, or dry heating pads",
+      "Do not rewarm if the tissue could freeze again outside"
+    ],
+    "aftercare": "Medical review assesses blister care, infection prevention, and safe tissue recovery.",
+    "sourceOrg": "MedlinePlus Frostbite",
+    "sourceUrl": "https://medlineplus.gov/frostbite.html"
+  },
+  {
+    "id": "snake-bite",
+    "title": "Snake Bite First Aid",
+    "severity": "Critical",
+    "subtitle": "Stay calm, immobilize the limb, and reach hospital antivenom rapidly.",
+    "steps": [
+      "Move safely out of striking range — never try to catch or kill the snake.",
+      "Call emergency services (112 / 911) or arrange immediate clinic transport.",
+      "Keep the person calm, seated or lying still, and keep the bitten limb immobilized at or just below heart level.",
+      "Remove watches, rings, or tight footwear near the bite before swelling grows.",
+      "Cover loosely with a clean dry dressing and note the time of the bite (and swelling edge with a pen if safe)."
+    ],
+    "dos": [
+      "Keep the entire body calm and still to slow circulation",
+      "Take a photo only from a safe distance if helpful — never delay transport",
+      "Monitor breathing and signs of allergic shock"
+    ],
+    "donts": [
+      "Do not cut the bite or try to suck out venom",
+      "Do not apply a tight tourniquet or ice",
+      "Do not give alcohol or traditional pastes on the wound"
+    ],
+    "aftercare": "Only hospital teams can verify whether antivenom and clotting observation are required.",
+    "sourceOrg": "WHO Snakebite Envenoming",
+    "sourceUrl": "https://www.who.int/health-topics/snakebite"
+  },
+  {
+    "id": "spider-insect",
+    "title": "Insect Sting & Bite Care",
+    "severity": "Moderate",
+    "subtitle": "Quick sting removal, cleaning, and watching for severe allergy signs.",
+    "steps": [
+      "Check first for anaphylaxis signs (swollen lips/tongue, wheezing, dizziness) — if present, call 112 / 911 immediately.",
+      "If a bee stinger remains, scrape it gently sideways with a flat edge (card) rather than pinching.",
+      "Wash the bite or sting thoroughly with soap and clean water.",
+      "Apply a wrapped cool compress for 10–15 minutes to limit swelling and pain.",
+      "For ticks, grasp close to the skin with clean fine tweezers and pull steadily straight upward, then wash the skin."
+    ],
+    "dos": [
+      "Watch for widening red rings, fever, or hives over the next few days",
+      "Seek urgent care for bites from known venomous spiders or scorpions",
+      "Keep fingernails clean to avoid scratching infection"
+    ],
+    "donts": [
+      "Do not squeeze bee stingers or tick bodies",
+      "Do not burn ticks or coat them in oil/petroleum jelly",
+      "Do not ignore dizziness or throat tightness after a sting"
+    ],
+    "aftercare": "Report delayed rashes, fever, or joint aches to a clinician along with the approximate bite date.",
+    "sourceOrg": "MedlinePlus Insect Bites & Stings",
+    "sourceUrl": "https://medlineplus.gov/insectbitesandstings.html"
+  },
+  {
+    "id": "eye-injury",
+    "title": "Eye Chemical or Trauma",
+    "severity": "Moderate",
+    "subtitle": "Immediate flushing for chemicals and rigid shielding for physical cuts.",
+    "steps": [
+      "For chemical splashes, flush the open eye immediately with clean running water or saline for 15–20 minutes (head tilted so runoff drains away from the good eye).",
+      "For loose dust or grit, rinse gently with clean water — never rub.",
+      "For cuts, blows, or stuck objects, leave the object untouched and tape a rigid paper cup or shield over the eye without pressure.",
+      "Keep both eyes resting gently still if possible to reduce eye movement.",
+      "Seek urgent eye-clinic or emergency evaluation right away."
+    ],
+    "dos": [
+      "Flush chemicals immediately even before reading the bottle",
+      "Remove contact lenses only if easy while rinsing chemical exposure",
+      "Protect vision with prompt medical examination"
+    ],
+    "donts": [
+      "Do not rub or press on an injured eyeball",
+      "Do not try to pull out objects embedded in the eye",
+      "Do not apply unprescribed eye drops or ointments"
+    ],
+    "aftercare": "Prompt ophthalmology care protects against infection, scratches, and lasting vision loss.",
+    "sourceOrg": "MedlinePlus Eye Injuries",
+    "sourceUrl": "https://medlineplus.gov/eyeinjuries.html"
+  },
+  {
+    "id": "nosebleed",
+    "title": "Nosebleed Control",
+    "severity": "Standard",
+    "subtitle": "Lean forward and pinch the soft lower nose steadily for 10–15 minutes.",
+    "steps": [
+      "Sit upright and lean slightly forward so blood drains forward instead of down the throat.",
+      "Pinch the soft lower part of both nostrils firmly shut below the bony bridge.",
+      "Breathe calmly through the mouth and keep steady pressure for a full 10–15 minutes without peeking.",
+      "Place a wrapped cool cloth over the bridge of the nose if comfortable.",
+      "Seek urgent care if bleeding lasts over 20 minutes, follows a hard facial/head blow, or involves heavy blood thinners."
+    ],
+    "dos": [
+      "Use a timer so you hold full pressure for at least 10 minutes",
+      "Stay calm and avoid blowing the nose for several hours afterward",
+      "Spit out any blood in the mouth rather than swallowing"
+    ],
+    "donts": [
+      "Do not tilt the head backward (causes swallowing/nausea)",
+      "Do not stuff tissues deep inside the nostrils",
+      "Do not pick, blow, or bend low right after bleeding stops"
+    ],
+    "aftercare": "Keep dry nasal linings gently moist and report frequent nosebleeds to a clinician.",
+    "sourceOrg": "MedlinePlus Nosebleeds",
+    "sourceUrl": "https://medlineplus.gov/nosebleed.html"
+  },
+  {
+    "id": "panic-attack",
+    "title": "Panic Attack Support",
+    "severity": "Standard",
+    "subtitle": "Calm breathing and grounding steps when fear spikes suddenly.",
+    "steps": [
+      "If chest pain, crushing pressure, or breathing trouble could be cardiac/asthmatic, seek medical care immediately (112 / 911).",
+      "Move quietly to a calm, open space with less noise and crowding.",
+      "Guide slow paced breathing: breathe in gently for 4 seconds, pause briefly, breathe out softly for 5–6 seconds.",
+      "Use 5-4-3-2-1 grounding: name 5 things seen, 4 felt, 3 heard, 2 smelled, 1 tasted.",
+      "Stay beside them calmly until heart rate and trembling settle; offer water once calm."
+    ],
+    "dos": [
+      "Use a calm, steady, reassuring voice",
+      "Breathe slowly alongside them rather than rushing instructions",
+      "Offer follow-up mental health resources like findahelpline.com if distress recurs"
+    ],
+    "donts": [
+      "Do not use a paper bag for breathing (can lower oxygen dangerously)",
+      "Do not dismiss feelings or crowd closely around the person",
+      "Do not assume first-time severe chest pain is only anxiety"
+    ],
+    "aftercare": "Rest quietly afterward; repeated panic episodes respond well to supportive primary care or counseling.",
+    "sourceOrg": "WHO Mental Health / MedlinePlus",
+    "sourceUrl": "https://medlineplus.gov/panicdisorder.html"
+  }
+]

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="clearstep_canvas">#FFF7F6F2</color>
+    <color name="clearstep_teal">#FF0E8074</color>
+    <color name="clearstep_teal_dark">#FF0B5F56</color>
+    <color name="clearstep_ink">#FF152623</color>
+    <color name="clearstep_white">#FFFFFFFF</color>
+    <color name="ic_launcher_background">#FF101828</color>
+</resources>

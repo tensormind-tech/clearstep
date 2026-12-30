@@ -1,0 +1,61 @@
+# Android & Gradle
+*.iml
+.gradle/
+.kotlin/
+/local.properties
+local.properties
+/.idea/
+/build/
+/app/build/
+/captures/
+.externalNativeBuild/
+.cxx/
+*.apk
+*.aab
+*.jks
+*.keystore
+*.p12
+*.pepk
+
+# Worker / Node / Secrets / Firebase creds
+node_modules/
+worker/node_modules/
+worker/.wrangler/
+worker/.cloudflare/
+worker/dist/
+worker/.dev.vars
+eval/node_modules/
+.env
+.env.*
+!.env.example
+!worker/.dev.vars.example
+google-services.json
+GoogleService-Info.plist
+*service-account*.json
+*firebase-adminsdk*.json
+
+# Test reports & eval outputs
+eval/results.json
+**/test-results/
+**/reports/
+
+# Markdown docs (keep README.md only)
+*.md
+!README.md
+
+# Images, screenshots & mockups
+*.png
+*.jpg
+*.jpeg
+*.webp
+*.gif
+*.ico
+*.bmp
+*.svg
+docs/mockups/
+
+# OS / Temp
+.DS_Store
+Thumbs.db
+*.log
+firebase-debug.log

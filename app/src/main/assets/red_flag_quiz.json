@@ -1,0 +1,756 @@
+[
+  {
+    "id": "fever_flu",
+    "title": "Fever & Flu",
+    "subtitle": "Fever, cough, chills, body aches",
+    "icon": "thermostat",
+    "accentHex": "#D97706",
+    "sosId": "heatstroke",
+    "sourceOrg": "WHO / MedlinePlus Fever & Influenza",
+    "sourceUrl": "https://medlineplus.gov/fever.html",
+    "homeSteps": [
+      "Rest and sip small amounts of clean water, broth, or oral rehydration solution (ORS) frequently.",
+      "Keep the room comfortably cool and wear light breathable clothing.",
+      "Track temperature twice a day along with any new symptoms."
+    ],
+    "clinicSteps": [
+      "Visit a public or low-cost clinic if fever lasts over 3 days, keeps returning, or causes severe weakness.",
+      "Ask whether rapid testing (flu, COVID-19, strep, malaria, or dengue where common) is appropriate."
+    ],
+    "clinicQuestions": [
+      "Could this need a quick viral, strep, or mosquito-borne fever test?",
+      "Which warning signs mean I should come back immediately?",
+      "Is there a low-cost generic option if medication is advised?"
+    ],
+    "urgentWarnings": [
+      "Trouble breathing at rest, bluish lips, or tight chest pressure",
+      "Confusion, stiff neck, seizure, or extreme drowsiness",
+      "Inability to keep fluids down or very little urination"
+    ],
+    "questions": [
+      {
+        "text": "How high is the temperature right now?",
+        "options": [
+          { "label": "Normal (no fever)", "severity": 0 },
+          { "label": "Mildly warm (37.3–38.0°C / 99–100.4°F)", "severity": 0 },
+          { "label": "Moderate to high (38.1–39.4°C / 100.5–103°F)", "severity": 1 },
+          { "label": "Very high (above 39.4°C / 103°F) or fever in a baby under 3 months", "severity": 2, "redFlagNote": "Very high fever or any fever in a young infant needs urgent evaluation." }
+        ]
+      },
+      {
+        "text": "How long has the fever or flu-like illness lasted?",
+        "options": [
+          { "label": "Started today (under 24 hours)", "severity": 0 },
+          { "label": "1 to 3 days", "severity": 0 },
+          { "label": "4 to 6 days without improving", "severity": 1 },
+          { "label": "7 days or longer, or getting suddenly worse after starting to improve", "severity": 2, "redFlagNote": "Prolonged or rebound fever can signal secondary infection." }
+        ]
+      },
+      {
+        "text": "Is breathing uncomfortable?",
+        "options": [
+          { "label": "Breathing feels completely normal", "severity": 0 },
+          { "label": "Slightly stuffy nose only", "severity": 0 },
+          { "label": "Short of breath when climbing stairs or walking fast", "severity": 1 },
+          { "label": "Short of breath while resting, gasping, or chest hurts when breathing", "severity": 2, "redFlagNote": "Resting shortness of breath or chest tightness is an urgent red flag." }
+        ]
+      },
+      {
+        "text": "Are there any neck, consciousness, or skin warning signs?",
+        "options": [
+          { "label": "None — alert and clear-headed", "severity": 0 },
+          { "label": "Mild headache or tired eyes", "severity": 0 },
+          { "label": "Widespread itchy hives or mild rash", "severity": 1 },
+          { "label": "Stiff neck, confusion, light sensitivity, or dark purple non-fading rash", "severity": 2, "redFlagNote": "Stiff neck, confusion, or non-fading purple rash can indicate serious infection." }
+        ]
+      },
+      {
+        "text": "How well are fluids staying down?",
+        "options": [
+          { "label": "Drinking and urinating normally", "severity": 0 },
+          { "label": "Low appetite, sipping small amounts", "severity": 0 },
+          { "label": "Vomited once or twice, still able to sip ORS", "severity": 1 },
+          { "label": "Cannot keep any fluids down, dizzy standing up, or very dark/no urine", "severity": 2, "redFlagNote": "Severe dehydration risk requires urgent medical fluids." }
+        ]
+      },
+      {
+        "text": "Are there high-risk factors?",
+        "options": [
+          { "label": "No major risk conditions", "severity": 0 },
+          { "label": "Mild seasonal allergies or asthma", "severity": 1 },
+          { "label": "Pregnant, age 65+, diabetes, or heart/lung condition", "severity": 1 },
+          { "label": "Severely weakened immune system with high fever", "severity": 2, "redFlagNote": "Fever with severe immune suppression warrants urgent care." }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "stomach_gut",
+    "title": "Stomach & Gut",
+    "subtitle": "Pain, nausea, diarrhea, burning",
+    "icon": "stomach",
+    "accentHex": "#0E8074",
+    "sosId": "shock",
+    "sourceOrg": "WHO / MedlinePlus Digestive Health",
+    "sourceUrl": "https://medlineplus.gov/abdominalpain.html",
+    "homeSteps": [
+      "Sip oral rehydration solution (ORS) or clear fluids slowly every few minutes.",
+      "Stick to bland, easy-to-digest foods once nausea eases.",
+      "Avoid alcohol, heavy spicy foods, and unnecessary NSAIDs that can irritate the stomach."
+    ],
+    "clinicSteps": [
+      "Have persistent diarrhea, burning pain, or repeated vomiting assessed at a public clinic.",
+      "Bring a note of how long symptoms lasted and any medicines taken recently."
+    ],
+    "clinicQuestions": [
+      "Do I need stool testing or checks for dehydration?",
+      "Could any current pain reliever or medicine be irritating my stomach?",
+      "What warning signs require immediate emergency care?"
+    ],
+    "urgentWarnings": [
+      "Vomiting blood or material that looks like coffee grounds",
+      "Black, tarry stools or heavy bloody diarrhea",
+      "Rigid, swollen abdomen or sudden severe lower-right pain"
+    ],
+    "questions": [
+      {
+        "text": "What best describes the main issue?",
+        "options": [
+          { "label": "Mild gas, bloating, or heartburn", "severity": 0 },
+          { "label": "Mild loose stools or occasional nausea", "severity": 0 },
+          { "label": "Ongoing cramps or burning pain returning daily", "severity": 1 },
+          { "label": "Sudden sharp, tearing, or severe lower-right belly pain", "severity": 2, "redFlagNote": "Sudden severe or lower-right abdominal pain needs urgent evaluation." }
+        ]
+      },
+      {
+        "text": "Have you noticed any blood?",
+        "options": [
+          { "label": "No blood seen", "severity": 0 },
+          { "label": "Tiny streak on toilet paper only", "severity": 1 },
+          { "label": "Repeated bright red blood in stool", "severity": 2, "redFlagNote": "Repeated rectal bleeding needs prompt medical review." },
+          { "label": "Black/tarry stools or vomiting blood/coffee-ground material", "severity": 2, "redFlagNote": "Possible internal bleeding is a medical emergency." }
+        ]
+      },
+      {
+        "text": "How strong is the abdominal pain (0–10)?",
+        "options": [
+          { "label": "0–2 (none or barely noticeable)", "severity": 0 },
+          { "label": "3–5 (mild to moderate discomfort)", "severity": 0 },
+          { "label": "6–7 (strong, interfering with rest)", "severity": 1 },
+          { "label": "8–10 (severe, unable to walk straight or belly feels hard)", "severity": 2, "redFlagNote": "Severe pain with guarding or a hard belly requires urgent assessment." }
+        ]
+      },
+      {
+        "text": "Are fluids staying down?",
+        "options": [
+          { "label": "Yes, drinking and keeping water down easily", "severity": 0 },
+          { "label": "Only slow sips of ORS/water stay down", "severity": 0 },
+          { "label": "Frequent diarrhea or vomiting for over 24 hours", "severity": 1 },
+          { "label": "Cannot hold down any liquid, fainting, or no urine for 8+ hours", "severity": 2, "redFlagNote": "Signs of severe dehydration require urgent fluids." }
+        ]
+      },
+      {
+        "text": "Is there fever or yellowing of skin/eyes?",
+        "options": [
+          { "label": "No fever and normal skin color", "severity": 0 },
+          { "label": "Low fever under 38°C (100.4°F)", "severity": 0 },
+          { "label": "Fever above 38.5°C (101.3°F) with chills", "severity": 1 },
+          { "label": "Yellow eyes/skin (jaundice) with dark urine or severe pain", "severity": 2, "redFlagNote": "Jaundice with pain or fever requires urgent evaluation." }
+        ]
+      },
+      {
+        "text": "How long has this been happening?",
+        "options": [
+          { "label": "Under 24 hours", "severity": 0 },
+          { "label": "1 to 3 days", "severity": 0 },
+          { "label": "4 to 14 days, or recurring weekly", "severity": 1 },
+          { "label": "Sudden onset right after eating something unsafe or taking pills", "severity": 2, "redFlagNote": "Suspected toxic ingestion needs immediate Poison Control/emergency help." }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "head_neuro",
+    "title": "Head & Neuro",
+    "subtitle": "Headache, dizziness, weakness",
+    "icon": "neurology",
+    "accentHex": "#6C5CF0",
+    "sosId": "stroke",
+    "sourceOrg": "WHO / MedlinePlus Stroke & Headache",
+    "sourceUrl": "https://medlineplus.gov/stroke.html",
+    "homeSteps": [
+      "Rest in a quiet, dimly lit room and drink a glass of water.",
+      "Take a gentle break from screens and note when the headache or dizziness began."
+    ],
+    "clinicSteps": [
+      "Schedule a primary clinic check for recurring headaches, new pattern changes, or persistent dizziness.",
+      "Note triggers, sleep changes, and current blood pressure if available."
+    ],
+    "clinicQuestions": [
+      "Should my blood pressure or vision be checked?",
+      "Could dehydration, eye strain, or medicine side effects explain this?",
+      "Which neurological signs mean go straight to emergency?"
+    ],
+    "urgentWarnings": [
+      "Face drooping, arm weakness, or slurred speech (F.A.S.T. stroke signs)",
+      "Sudden 'thunderclap' worst headache of life",
+      "Confusion, seizure, fainting, or fever with stiff neck"
+    ],
+    "questions": [
+      {
+        "text": "Any sudden F.A.S.T. stroke warning signs right now?",
+        "options": [
+          { "label": "No — smile, arms, and speech are all normal", "severity": 0 },
+          { "label": "Mild tiredness or heaviness without weakness", "severity": 0 },
+          { "label": "Brief tingling that already resolved fully", "severity": 1 },
+          { "label": "Yes — face droop, one-sided weakness, numbness, or slurred speech", "severity": 2, "redFlagNote": "Possible stroke signs require calling 112 / 911 immediately." }
+        ]
+      },
+      {
+        "text": "How did the headache or head symptom start?",
+        "options": [
+          { "label": "Gradual mild ache (familiar tension feeling)", "severity": 0 },
+          { "label": "Slow buildup after screen use or missed meal", "severity": 0 },
+          { "label": "New frequent pattern over the past weeks", "severity": 1 },
+          { "label": "Sudden explosive 'worst headache of my life' within seconds", "severity": 2, "redFlagNote": "Thunderclap headache is an emergency red flag." }
+        ]
+      },
+      {
+        "text": "Did this follow a head injury or fall?",
+        "options": [
+          { "label": "No head injury", "severity": 0 },
+          { "label": "Very minor bump, fully alert, no headache", "severity": 0 },
+          { "label": "Moderate bump with mild headache or nausea", "severity": 1 },
+          { "label": "Hit head with blackout, repeated vomiting, confusion, or blood thinners", "severity": 2, "redFlagNote": "Head injury with warning signs needs emergency scan." }
+        ]
+      },
+      {
+        "text": "Any fever, stiff neck, or confusion?",
+        "options": [
+          { "label": "No — clear mind and flexible neck", "severity": 0 },
+          { "label": "Mild neck muscle tightness from posture", "severity": 0 },
+          { "label": "Mild fever with sinus pressure", "severity": 1 },
+          { "label": "High fever with stiff neck, severe light sensitivity, or confusion", "severity": 2, "redFlagNote": "Possible meningitis warning signs require emergency care." }
+        ]
+      },
+      {
+        "text": "Any vision change, fainting, or seizure?",
+        "options": [
+          { "label": "None of these", "severity": 0 },
+          { "label": "Temporary mild blur when standing fast", "severity": 0 },
+          { "label": "Known migraine aura that is easing normally", "severity": 1 },
+          { "label": "Sudden vision loss, double vision, fainting, or seizure", "severity": 2, "redFlagNote": "Sudden vision loss or seizure requires emergency evaluation." }
+        ]
+      },
+      {
+        "text": "How long has it lasted?",
+        "options": [
+          { "label": "Under a few hours", "severity": 0 },
+          { "label": "1 day and slowly easing", "severity": 0 },
+          { "label": "Several days or getting steadily worse", "severity": 1 },
+          { "label": "Sudden severe onset right now", "severity": 2, "redFlagNote": "Sudden severe neurological change warrants urgent review." }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "breathing_chest",
+    "title": "Breathing & Chest",
+    "subtitle": "Short breath, wheeze, chest pain",
+    "icon": "lungs",
+    "accentHex": "#2563EB",
+    "sosId": "heart-attack",
+    "sourceOrg": "WHO / MedlinePlus Chest & Lung",
+    "sourceUrl": "https://medlineplus.gov/heartattack.html",
+    "homeSteps": [
+      "Sit upright calmly in fresh air and avoid smoke, dust, or heavy exertion.",
+      "Follow any existing written asthma or breathing action plan from your clinician."
+    ],
+    "clinicSteps": [
+      "Have a lingering cough, mild chest wall soreness, or recurrent wheezing checked promptly at a clinic."
+    ],
+    "clinicQuestions": [
+      "Could this be asthma, bronchitis, reflux, or a lung infection?",
+      "Should oxygen level or an ECG / chest check be performed?",
+      "What warning signs require immediate emergency care?"
+    ],
+    "urgentWarnings": [
+      "Crushing, heavy, or squeezing chest pressure spreading to arm, jaw, or back",
+      "Gasping for air, inability to finish a sentence, or bluish lips",
+      "Coughing up blood or sudden sharp pain with leg swelling"
+    ],
+    "questions": [
+      {
+        "text": "Are you feeling chest pressure or squeezing right now?",
+        "options": [
+          { "label": "No chest pain or pressure", "severity": 0 },
+          { "label": "Mild burning right after eating", "severity": 0 },
+          { "label": "Brief soreness when pressing ribs or stretching", "severity": 1 },
+          { "label": "Yes — heavy, tight, or squeezing chest pain (or pain into arm/jaw/back)", "severity": 2, "redFlagNote": "Chest pressure spreading to arm, jaw, or back is a cardiac emergency." }
+        ]
+      },
+      {
+        "text": "How is breathing right now?",
+        "options": [
+          { "label": "Easy, full sentences without effort", "severity": 0 },
+          { "label": "Slightly congested nose only", "severity": 0 },
+          { "label": "Mild wheeze or breathlessness on stairs", "severity": 1 },
+          { "label": "Struggling to breathe at rest, broken speech, or bluish lips/face", "severity": 2, "redFlagNote": "Severe breathing distress or bluish lips require immediate 112 / 911." }
+        ]
+      },
+      {
+        "text": "Are you sweating coldly, nauseous, or feeling faint with chest symptoms?",
+        "options": [
+          { "label": "No", "severity": 0 },
+          { "label": "Mild warmth from room temperature", "severity": 0 },
+          { "label": "Anxious with fast heartbeat after caffeine", "severity": 1 },
+          { "label": "Yes — cold sweat, sudden dizziness, fainting, or nausea with chest discomfort", "severity": 2, "redFlagNote": "Cold sweat and faintness with chest symptoms are urgent red flags." }
+        ]
+      },
+      {
+        "text": "Are you coughing up blood?",
+        "options": [
+          { "label": "No cough or dry mild cough", "severity": 0 },
+          { "label": "Clear or pale phlegm", "severity": 0 },
+          { "label": "Thick yellow/green phlegm for over a week", "severity": 1 },
+          { "label": "Yes — coughing up blood", "severity": 2, "redFlagNote": "Coughing up blood needs urgent emergency evaluation." }
+        ]
+      },
+      {
+        "text": "Any sudden sharp chest pain with leg swelling or recent long travel?",
+        "options": [
+          { "label": "No", "severity": 0 },
+          { "label": "General muscle tiredness only", "severity": 0 },
+          { "label": "Mild ankle puffiness after standing all day", "severity": 1 },
+          { "label": "Yes — one-sided calf swelling/pain with sudden chest pain or breathlessness", "severity": 2, "redFlagNote": "Possible blood clot in the lung (pulmonary embolism) is an emergency." }
+        ]
+      },
+      {
+        "text": "Could this be an airway allergy or severe asthma flare?",
+        "options": [
+          { "label": "No swelling or hives", "severity": 0 },
+          { "label": "Mild familiar seasonal sneezing", "severity": 0 },
+          { "label": "Mild asthma wheeze responding to prescribed inhaler", "severity": 1 },
+          { "label": "Yes — throat tightness, swollen lips/tongue, or inhaler not helping", "severity": 2, "redFlagNote": "Swollen airway or unresponsive asthma attack is an emergency." }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "skin_rashes",
+    "title": "Skin & Rashes",
+    "subtitle": "Rash, hives, bites, burns",
+    "icon": "skin",
+    "accentHex": "#DB2777",
+    "sosId": "allergic-reaction",
+    "sourceOrg": "WHO / MedlinePlus Skin & Rashes",
+    "sourceUrl": "https://medlineplus.gov/rashes.html",
+    "homeSteps": [
+      "Keep the area clean, cool, and avoid scratching to prevent infection.",
+      "Pause any new soap, detergent, or cosmetic product that might be irritating the skin."
+    ],
+    "clinicSteps": [
+      "Show spreading, blistering, itchy, or persistent rashes to a local clinic or pharmacist.",
+      "Watch edges for warmth, pus, or expanding redness over 24 hours."
+    ],
+    "clinicQuestions": [
+      "Does this look allergic, fungal, viral, or bacterial?",
+      "Is there a low-cost generic cream or soothing care option?",
+      "When would a spreading rash need urgent care?"
+    ],
+    "urgentWarnings": [
+      "Hives with swollen face/lips/tongue, wheezing, or dizziness (anaphylaxis)",
+      "Purple/red spots that do NOT fade when pressed with a clear glass",
+      "Rapidly spreading hot redness with fever or peeling skin/mouth blisters"
+    ],
+    "questions": [
+      {
+        "text": "Any breathing trouble or face/lip/tongue swelling with the rash?",
+        "options": [
+          { "label": "No swelling or breathing changes", "severity": 0 },
+          { "label": "Localized itch only", "severity": 0 },
+          { "label": "Mild puffy eyes after pollen exposure", "severity": 1 },
+          { "label": "Yes — swollen lips/tongue, tight throat, wheeze, or dizziness", "severity": 2, "redFlagNote": "Possible anaphylaxis — call 112 / 911 immediately." }
+        ]
+      },
+      {
+        "text": "Press a clear glass gently against the spots — do they fade?",
+        "options": [
+          { "label": "Not a flat red/purple spotty rash", "severity": 0 },
+          { "label": "Yes, redness turns pale briefly under pressure", "severity": 0 },
+          { "label": "Hard to tell — small raised bumps", "severity": 1 },
+          { "label": "No — purple/blood-colored spots stay dark, especially with fever", "severity": 2, "redFlagNote": "Non-fading purple rash with fever can be a life-threatening emergency." }
+        ]
+      },
+      {
+        "text": "Is the area painful, hot, or showing spreading red streaks?",
+        "options": [
+          { "label": "Cool and painless", "severity": 0 },
+          { "label": "Mildly itchy or dry", "severity": 0 },
+          { "label": "Warm, tender, or oozing cloudy fluid", "severity": 1 },
+          { "label": "Rapidly spreading hot redness with red streaks or high fever", "severity": 2, "redFlagNote": "Rapidly spreading skin infection needs urgent antibiotics." }
+        ]
+      },
+      {
+        "text": "Are there blisters inside the mouth, eyes, or widespread peeling skin?",
+        "options": [
+          { "label": "None", "severity": 0 },
+          { "label": "Tiny isolated blister on hand/foot", "severity": 0 },
+          { "label": "Painful band of blisters on one side of body", "severity": 1 },
+          { "label": "Yes — mouth/eye sores with peeling skin after a new medicine", "severity": 2, "redFlagNote": "Severe drug reaction needs immediate emergency care." }
+        ]
+      },
+      {
+        "text": "Was this caused by a burn, animal bite, or snake bite?",
+        "options": [
+          { "label": "No burn or bite", "severity": 0 },
+          { "label": "Minor insect bite with small bump", "severity": 0 },
+          { "label": "Small kitchen burn or intact dog/cat scratch", "severity": 1 },
+          { "label": "Deep/large burn, face burn, electrical burn, or snake bite", "severity": 2, "redFlagNote": "Serious burns and snake bites need immediate emergency care." }
+        ]
+      },
+      {
+        "text": "How long has the skin change lasted?",
+        "options": [
+          { "label": "Just noticed today (mild)", "severity": 0 },
+          { "label": "1–2 days, improving slightly", "severity": 0 },
+          { "label": "Over 3–5 days or spreading slowly", "severity": 1 },
+          { "label": "Spreading across the whole body within minutes to hours", "severity": 2, "redFlagNote": "Fast full-body spreading rash warrants urgent evaluation." }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "muscles_joints",
+    "title": "Muscles & Joints",
+    "subtitle": "Sprains, back pain, swelling",
+    "icon": "joint",
+    "accentHex": "#EA580C",
+    "sosId": "fracture",
+    "sourceOrg": "MedlinePlus Bone, Joint & Back",
+    "sourceUrl": "https://medlineplus.gov/backpain.html",
+    "homeSteps": [
+      "Rest the strained area gently, avoid heavy lifting, and use a wrapped cool pack for 15 minutes if swollen.",
+      "Gentle movement as comfort allows usually helps minor muscle stiffness recover."
+    ],
+    "clinicSteps": [
+      "See a clinic if joint swelling persists, pain lasts beyond a week, or walking feels unstable."
+    ],
+    "clinicQuestions": [
+      "Could this be a strain, sprain, or need an X-ray?",
+      "What safe low-cost pain options or exercises are best?",
+      "Which numbness or weakness signs mean return immediately?"
+    ],
+    "urgentWarnings": [
+      "Back pain with new bladder/bowel control loss or groin numbness",
+      "Visible bone deformity, bone through skin, or cold pale/blue fingers/toes",
+      "One-sided warm swollen red calf or hot swollen joint with high fever"
+    ],
+    "questions": [
+      {
+        "text": "Did an accident, fall, or direct hit cause this?",
+        "options": [
+          { "label": "No injury — mild soreness or stiffness", "severity": 0 },
+          { "label": "Light twist, still able to bear weight comfortably", "severity": 0 },
+          { "label": "Swollen joint, hard to put weight on it", "severity": 1 },
+          { "label": "Deformed limb, loud snap, unable to move, or bone piercing skin", "severity": 2, "redFlagNote": "Suspected broken bone or open fracture needs emergency care." }
+        ]
+      },
+      {
+        "text": "Any numbness, tingling, or loss of bowel/bladder control with back pain?",
+        "options": [
+          { "label": "No numbness or bladder/bowel changes", "severity": 0 },
+          { "label": "Local tight lower back ache only", "severity": 0 },
+          { "label": "Occasional ache down one leg without weakness", "severity": 1 },
+          { "label": "Yes — groin numbness, leg giving way, or sudden bowel/bladder loss", "severity": 2, "redFlagNote": "Possible spinal nerve compression is a surgical emergency." }
+        ]
+      },
+      {
+        "text": "Check the hand or foot below the painful area:",
+        "options": [
+          { "label": "Normal warmth, color, and feeling", "severity": 0 },
+          { "label": "Mildly puffy around joint", "severity": 0 },
+          { "label": "Moderate bruising", "severity": 1 },
+          { "label": "Cold, pale, blue, or completely numb below the injury", "severity": 2, "redFlagNote": "Loss of blood flow or nerve signal is an emergency." }
+        ]
+      },
+      {
+        "text": "Is a single joint very hot, swollen, and painful with fever?",
+        "options": [
+          { "label": "No fever and no hot swollen joint", "severity": 0 },
+          { "label": "Mild familiar stiffness in the morning", "severity": 0 },
+          { "label": "Swollen joint without fever", "severity": 1 },
+          { "label": "Yes — sudden hot red swollen joint unable to bend + fever", "severity": 2, "redFlagNote": "Possible joint infection requires urgent care." }
+        ]
+      },
+      {
+        "text": "Is one calf swollen, warm, red, or unusually tender?",
+        "options": [
+          { "label": "No calf swelling", "severity": 0 },
+          { "label": "Both ankles slightly puffy after sitting/standing", "severity": 0 },
+          { "label": "Mild cramp after exercise that eased", "severity": 1 },
+          { "label": "Yes — one-sided swollen tender warm calf", "severity": 2, "redFlagNote": "One-sided calf swelling can signal a blood clot — seek urgent review." }
+        ]
+      },
+      {
+        "text": "How long has the pain been present?",
+        "options": [
+          { "label": "Under 2 days", "severity": 0 },
+          { "label": "3–6 days and easing", "severity": 0 },
+          { "label": "Over 1–2 weeks or interfering with sleep", "severity": 1 },
+          { "label": "Severe sudden pain after high-impact trauma or neck hit", "severity": 2, "redFlagNote": "High-impact neck or spine trauma needs emergency immobilization." }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "ent",
+    "title": "Eye, Ear & Throat",
+    "subtitle": "Sore throat, earache, red eye",
+    "icon": "ent",
+    "accentHex": "#0891B2",
+    "sosId": "eye-injury",
+    "sourceOrg": "MedlinePlus ENT & Vision",
+    "sourceUrl": "https://medlineplus.gov/eyeinjuries.html",
+    "homeSteps": [
+      "Warm salt-water gargles and plenty of fluids soothe mild throat irritation.",
+      "Do not rub irritated eyes or insert cotton swabs deep inside the ear canal."
+    ],
+    "clinicSteps": [
+      "Visit a clinic for painful earache, pus drainage, severe sore throat over 3 days, or sticky pink eye."
+    ],
+    "clinicQuestions": [
+      "Is this likely viral or a treatable bacterial infection?",
+      "Are low-cost generic drops or rinses appropriate?",
+      "When would vision or swallowing changes need urgent care?"
+    ],
+    "urgentWarnings": [
+      "Drooling, muffled voice, or trouble breathing/swallowing",
+      "Chemical splash in eye, sudden vision loss, or severe eye pain",
+      "Nosebleed lasting over 20 minutes despite firm forward pinch"
+    ],
+    "questions": [
+      {
+        "text": "Any swallowing or airway warning signs?",
+        "options": [
+          { "label": "Swallowing normally", "severity": 0 },
+          { "label": "Mildly scratchy throat", "severity": 0 },
+          { "label": "Painful throat with white patches or swollen neck glands", "severity": 1 },
+          { "label": "Drooling, cannot swallow liquids, muffled voice, or trouble breathing", "severity": 2, "redFlagNote": "Airway swelling or inability to swallow requires immediate emergency care." }
+        ]
+      },
+      {
+        "text": "Any sudden eye pain, chemical splash, or vision loss?",
+        "options": [
+          { "label": "No eye symptoms", "severity": 0 },
+          { "label": "Mild dry/itchy eyes", "severity": 0 },
+          { "label": "Mild redness with watery or sticky discharge", "severity": 1 },
+          { "label": "Yes — chemical splash, sudden vision loss, severe eye pain, or stuck object", "severity": 2, "redFlagNote": "Flush chemicals for 20 min and seek immediate eye emergency care." }
+        ]
+      },
+      {
+        "text": "Are you having ear pain or discharge?",
+        "options": [
+          { "label": "No ear pain", "severity": 0 },
+          { "label": "Mild popping/fullness with a cold", "severity": 0 },
+          { "label": "Moderate earache or yellow discharge", "severity": 1 },
+          { "label": "Severe pain with swelling/redness behind the ear or sudden deafness", "severity": 2, "redFlagNote": "Swelling behind the ear or sudden hearing loss needs urgent review." }
+        ]
+      },
+      {
+        "text": "Any nosebleed right now?",
+        "options": [
+          { "label": "No nosebleed", "severity": 0 },
+          { "label": "Brief tiny spot that stopped quickly", "severity": 0 },
+          { "label": "Frequent mild nosebleeds this week", "severity": 1 },
+          { "label": "Heavy bleeding lasting over 20 minutes or after a hard head blow", "severity": 2, "redFlagNote": "Heavy prolonged nosebleed needs urgent medical control." }
+        ]
+      },
+      {
+        "text": "Is there a high fever alongside throat, ear, or face pain?",
+        "options": [
+          { "label": "No fever", "severity": 0 },
+          { "label": "Low warmth under 38°C", "severity": 0 },
+          { "label": "Fever over 38.3°C (101°F) with sinus/face ache", "severity": 1 },
+          { "label": "High fever with swollen face/jaw or difficulty opening mouth", "severity": 2, "redFlagNote": "Facial/jaw swelling with fever needs urgent evaluation." }
+        ]
+      },
+      {
+        "text": "How long have symptoms bothered you?",
+        "options": [
+          { "label": "Under 2 days", "severity": 0 },
+          { "label": "2 to 4 days", "severity": 0 },
+          { "label": "5+ days without improvement", "severity": 1 },
+          { "label": "Rapidly worsening over just a few hours", "severity": 2, "redFlagNote": "Rapidly worsening throat or eye symptoms need urgent care." }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "womens_health",
+    "title": "Women's Health",
+    "subtitle": "Pelvic pain, bleeding, pregnancy",
+    "icon": "womens",
+    "accentHex": "#BE185D",
+    "sosId": "shock",
+    "sourceOrg": "WHO Maternal Health / MedlinePlus",
+    "sourceUrl": "https://medlineplus.gov/womenshealth.html",
+    "homeSteps": [
+      "Rest comfortably, stay hydrated, and track cycle/bleeding dates privately to share with a clinician.",
+      "Do not ignore new severe pelvic pain or dizziness."
+    ],
+    "clinicSteps": [
+      "Public clinics offer affordable prenatal, UTI, infection, and menstrual health care.",
+      "Bring approximate last period date if relevant."
+    ],
+    "clinicQuestions": [
+      "Should a pregnancy test, urine test, or ultrasound be considered?",
+      "Which low-cost clinic programs cover maternal or reproductive care?",
+      "Which warning signs require immediate hospital arrival?"
+    ],
+    "urgentWarnings": [
+      "Heavy bleeding soaking 1+ pad per hour or passing large clots",
+      "Possible pregnancy with sharp one-sided belly pain, dizziness, or fainting",
+      "Pregnancy with severe headache, vision spots, sudden swelling, or reduced baby movement"
+    ],
+    "questions": [
+      {
+        "text": "Is pregnancy confirmed or possible right now?",
+        "options": [
+          { "label": "No", "severity": 0 },
+          { "label": "Not sure / late period, feeling well", "severity": 1 },
+          { "label": "Yes, pregnant with mild nausea/tiredness only", "severity": 0 },
+          { "label": "Yes or possibly — WITH bleeding, sharp one-sided pain, or shoulder-tip pain", "severity": 2, "redFlagNote": "Possible ectopic or pregnancy emergency requires urgent hospital care." }
+        ]
+      },
+      {
+        "text": "How heavy is any vaginal bleeding?",
+        "options": [
+          { "label": "No unusual bleeding", "severity": 0 },
+          { "label": "Normal expected period flow", "severity": 0 },
+          { "label": "Spotting between periods or pain with bleeding", "severity": 1 },
+          { "label": "Soaking 1 or more pads per hour for 2+ hours, or feeling dizzy/faint", "severity": 2, "redFlagNote": "Heavy bleeding with dizziness is a medical emergency." }
+        ]
+      },
+      {
+        "text": "If pregnant (20+ weeks): any headache, vision spots, or baby movement change?",
+        "options": [
+          { "label": "Not applicable / no", "severity": 0 },
+          { "label": "Mild ankle warmth at end of day", "severity": 0 },
+          { "label": "Mild persistent headache", "severity": 1 },
+          { "label": "Yes — severe headache, blurred vision, sudden face swelling, or much less baby movement", "severity": 2, "redFlagNote": "Possible preeclampsia or fetal distress needs immediate maternity care." }
+        ]
+      },
+      {
+        "text": "Any pelvic or urinary symptoms?",
+        "options": [
+          { "label": "None", "severity": 0 },
+          { "label": "Mild period-like cramps", "severity": 0 },
+          { "label": "Burning when urinating or unusual discharge", "severity": 1 },
+          { "label": "Severe lower belly pain with high fever, chills, or vomiting", "severity": 2, "redFlagNote": "Possible kidney or severe pelvic infection requires urgent care." }
+        ]
+      },
+      {
+        "text": "Do you feel faint, unusually pale, or have a racing heartbeat?",
+        "options": [
+          { "label": "No — steady energy", "severity": 0 },
+          { "label": "Mildly tired", "severity": 0 },
+          { "label": "Lightheaded once when standing up fast", "severity": 1 },
+          { "label": "Yes — ongoing faintness, clammy skin, or racing pulse", "severity": 2, "redFlagNote": "Possible blood-loss shock requires emergency care." }
+        ]
+      },
+      {
+        "text": "How long have symptoms been present?",
+        "options": [
+          { "label": "Started today, mild", "severity": 0 },
+          { "label": "A few days", "severity": 0 },
+          { "label": "Over 1–2 weeks or recurring", "severity": 1 },
+          { "label": "Sudden severe onset right now", "severity": 2, "redFlagNote": "Sudden severe pelvic or pregnancy pain needs urgent evaluation." }
+        ]
+      }
+    ]
+  },
+  {
+    "id": "mens_health",
+    "title": "Men's Health",
+    "subtitle": "Urinary, groin, testicular pain",
+    "icon": "mens",
+    "accentHex": "#0F766E",
+    "sosId": "shock",
+    "sourceOrg": "MedlinePlus Men's Health",
+    "sourceUrl": "https://medlineplus.gov/menshealth.html",
+    "homeSteps": [
+      "Stay comfortably hydrated and avoid heavy lifting if experiencing mild groin strain.",
+      "Note symptoms privately — clinicians discuss urinary and testicular issues confidentially every day."
+    ],
+    "clinicSteps": [
+      "Visit a clinic promptly for burning urination, new painless lumps, persistent pelvic ache, or blood in urine."
+    ],
+    "clinicQuestions": [
+      "Should a urine check or ultrasound be performed?",
+      "Could this be an easily treatable infection or strain?",
+      "What signs mean go immediately to emergency care?"
+    ],
+    "urgentWarnings": [
+      "Sudden severe testicular pain or swelling (time-critical torsion check)",
+      "Complete inability to urinate with painful full bladder",
+      "High fever, chills, and severe flank/back pain"
+    ],
+    "questions": [
+      {
+        "text": "Is there sudden severe testicular or scrotal pain?",
+        "options": [
+          { "label": "No testicular pain", "severity": 0 },
+          { "label": "Very mild dull ache after heavy activity", "severity": 1 },
+          { "label": "Gradual painless lump or heaviness", "severity": 1 },
+          { "label": "Yes — sudden sharp pain, swelling, or nausea", "severity": 2, "redFlagNote": "Sudden testicular pain can be torsion — urgent care within hours protects fertility." }
+        ]
+      },
+      {
+        "text": "Any trouble urinating right now?",
+        "options": [
+          { "label": "Normal steady flow, no pain", "severity": 0 },
+          { "label": "Slightly more frequent urination", "severity": 0 },
+          { "label": "Burning sensation or weak stream", "severity": 1 },
+          { "label": "Cannot pass urine at all despite painful full bladder", "severity": 2, "redFlagNote": "Acute urinary retention needs urgent emergency relief." }
+        ]
+      },
+      {
+        "text": "Have you noticed blood in urine or semen?",
+        "options": [
+          { "label": "No blood", "severity": 0 },
+          { "label": "Dark yellow urine only (dehydrated)", "severity": 0 },
+          { "label": "Light pink or rusty tint once", "severity": 1 },
+          { "label": "Heavy red blood or clots in urine", "severity": 2, "redFlagNote": "Heavy blood or clots in urine needs urgent evaluation." }
+        ]
+      },
+      {
+        "text": "Any fever, chills, or severe side/lower-back pain?",
+        "options": [
+          { "label": "No", "severity": 0 },
+          { "label": "Mild muscle ache", "severity": 0 },
+          { "label": "Waves of side pain or low-grade fever", "severity": 1 },
+          { "label": "High fever with chills and severe flank or pelvic pain", "severity": 2, "redFlagNote": "Possible kidney or prostate infection requires urgent antibiotics." }
+        ]
+      },
+      {
+        "text": "Any groin bulge that is trapped, hard, and very painful?",
+        "options": [
+          { "label": "No bulge", "severity": 0 },
+          { "label": "Small soft bulge that goes away when lying down", "severity": 1 },
+          { "label": "Groin discomfort after lifting", "severity": 1 },
+          { "label": "Hard, tender bulge that will not push back in (with nausea/vomiting)", "severity": 2, "redFlagNote": "Possible trapped hernia requires immediate emergency care." }
+        ]
+      },
+      {
+        "text": "How long have symptoms been present?",
+        "options": [
+          { "label": "Started today, mild", "severity": 0 },
+          { "label": "A few days", "severity": 0 },
+          { "label": "Over 1–2 weeks or recurring", "severity": 1 },
+          { "label": "Sudden severe onset right now", "severity": 2, "redFlagNote": "Sudden severe groin, urinary, or testicular symptoms need urgent care." }
+        ]
+      }
+    ]
+  }
+]
