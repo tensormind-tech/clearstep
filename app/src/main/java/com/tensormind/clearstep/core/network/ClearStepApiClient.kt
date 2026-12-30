@@ -1,5 +1,6 @@
 package com.tensormind.clearstep.core.network
 
+import android.os.Build
 import com.tensormind.clearstep.BuildConfig
 import com.tensormind.clearstep.core.model.FollowupChatRequest
 import com.tensormind.clearstep.core.model.FollowupChatResponse
@@ -35,7 +36,19 @@ class ClearStepApiClient(
         encodeDefaults = true
     }
 
+    private val deviceLabel: String =
+        "${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})"
+            .replace(Regex("[^\\w .()\\-/+]"), "")
+            .trim()
+            .take(80)
+
     private val client = OkHttpClient.Builder()
+        .addInterceptor { chain ->
+            val req = chain.request().newBuilder()
+                .header("X-ClearStep-Device", deviceLabel)
+                .build()
+            chain.proceed(req)
+        }
         .connectTimeout(8, TimeUnit.SECONDS)
         .readTimeout(28, TimeUnit.SECONDS)
         .writeTimeout(8, TimeUnit.SECONDS)

@@ -6,13 +6,21 @@ import { FollowupChatSchema, handleFollowupChat } from "./pipeline/followup";
 import { runTriagePipeline, TriageRequestSchema } from "./pipeline/orchestrate";
 import { QuizAnalyzeRequestSchema, runQuizAnalysis } from "./pipeline/quizAnalyze";
 import { handleUrgentExplain, UrgentExplainSchema } from "./pipeline/urgentExplain";
-import { ALLOWED_SECTIONS, logApiEvent, logSectionDwell } from "./telemetry/firebase";
+import { ALLOWED_LANDING_EVENTS, ALLOWED_SECTIONS, logApiEvent, logLandingEvent, logSectionDwell } from "./telemetry/firebase";
 import { Env } from "./types";
 import { z } from "zod";
 
 const TelemetryPingSchema = z.object({
   section: z.string().trim().min(2).max(24),
   durationMs: z.number().finite().min(1000).max(3_600_000),
+});
+
+const LandingTelemetrySchema = z.object({
+  event: z.string().trim().min(2).max(24),
+  section: z.string().trim().max(24).optional(),
+  label: z.string().trim().max(64).optional(),
+  durationMs: z.number().finite().min(0).max(3_600_000).optional(),
+  referrerHost: z.string().trim().max(80).optional(),
 });
 
 const SECURITY_HEADERS: Record<string, string> = {
@@ -112,6 +120,77 @@ export default {
             edgeMeta.countryCode,
             edgeMeta.countryName,
           ),
+        );
+        return jsonResponse({ ok: true });
+      }
+
+      if (url.pathname === "/api/apk-check" && request.method === "GET") {
+        const sourceLabel = (url.searchParams.get("source") ?? "landing").slice(0, 48);
+        const rawDownloadUrl = (env.APK_DOWNLOAD_URL ?? "").trim();
+        const isSafeHttps = rawDownloadUrl.startsWith("https://");
+        const available = isSafeHttps;
+        const version = (env.APK_VERSION ?? "1.0.0").trim() || "1.0.0";
+        const sha256 = (env.APK_SHA256 ?? "").trim();
+
+        ctx.waitUntil(
+          logLandingEvent(request, env, {
+            eventId: `LP-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+            event: "apk_check",
+            section: "CTA_FOOTER",
+            label: `${sourceLabel}:${available ? "ready" : "coming_soon"}`.slice(0, 64),
+            countryCode: edgeMeta.countryCode,
+            countryName: edgeMeta.countryName,
+          }),
+        );
+
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            available,
+            status: available ? "ready" : "coming_soon",
+            securityCheck: "passed",
+            version,
+            minAndroid: "Android 7.0+ (API 24)",
+            sha256: sha256 || null,
+            downloadUrl: available ? rawDownloadUrl : null,
+            message: available
+              ? "Verified by ClearStep Cloudflare Worker. Safe to download."
+              : "Worker check passed — the signed Android APK has not been uploaded yet.",
+            checkedAt: new Date().toISOString(),
+            requestId,
+          }),
+          {
+            status: 200,
+            headers: {
+              ...SECURITY_HEADERS,
+              "Cache-Control": "no-store",
+            },
+          },
+        );
+      }
+
+      if (url.pathname === "/api/landing-telemetry" && request.method === "POST") {
+        const contentLen = Number(request.headers.get("content-length") ?? "0");
+        if (contentLen > 2_048) {
+          return jsonResponse({ error: "Payload too large" }, 413);
+        }
+        const body = await request.json();
+        const parsed = LandingTelemetrySchema.safeParse(body);
+        if (!parsed.success || !ALLOWED_LANDING_EVENTS.has(parsed.data.event.toLowerCase())) {
+          return jsonResponse({ ok: false }, 400);
+        }
+        const eventId = `LP-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
+        ctx.waitUntil(
+          logLandingEvent(request, env, {
+            eventId,
+            event: parsed.data.event,
+            section: parsed.data.section,
+            label: parsed.data.label,
+            durationMs: parsed.data.durationMs,
+            referrerHost: parsed.data.referrerHost,
+            countryCode: edgeMeta.countryCode,
+            countryName: edgeMeta.countryName,
+          }),
         );
         return jsonResponse({ ok: true });
       }

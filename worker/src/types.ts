@@ -19,6 +19,9 @@ export interface Env {
   IP_HASH_SALT?: string;
   GA4_MEASUREMENT_ID?: string;
   GA4_API_SECRET?: string;
+  APK_DOWNLOAD_URL?: string;
+  APK_VERSION?: string;
+  APK_SHA256?: string;
 }
 
 export interface SafetyRuleMatch {

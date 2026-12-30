@@ -342,7 +342,7 @@ fun LegalScreen(
             } else {
                 LegalBlock(
                     title = "1. Zero Accounts & Minimal Telemetry",
-                    body = "ClearStep does not require an email address, phone number, password, or profile, and contains no advertising SDKs or third-party trackers. Our backend service logs anonymous usage metadata (a salted SHA-256 hash of the IP address mapped to an internal random handle, API route, status, latency, and approximate time spent per app section) for reliability and performance analytics. Raw IP addresses, symptom text, medicine names, and quiz answers are never saved in server databases or logs."
+                    body = "ClearStep does not require an email address, phone number, password, or profile, and contains no advertising SDKs or third-party trackers. Our backend records minimal operational metadata strictly for reliability, security, and performance analytics. Symptom text, medicine names, and quiz answers are never saved in server databases or logs."
                 )
                 LegalBlock(
                     title = "2. On-Device History (Strictly Local)",
@@ -350,7 +350,7 @@ fun LegalScreen(
                 )
                 LegalBlock(
                     title = "3. Online Processing & Security",
-                    body = "When online and connected to the ClearStep Cloudflare Worker proxy, your question is sent over HTTPS strictly to check public medical registries (MedlinePlus, PubMed, RxNorm, openFDA) and generate a verified summary. Symptom text and medicine names are never stored in Worker databases or written to server logs. Anonymous operational metrics (hashed IP key, route, response status, latency, and section dwell time) are stored strictly in private backend-only Firebase storage (locked from client access) and optional server-side analytics."
+                    body = "When online and connected to the ClearStep Cloudflare Worker proxy, your question is sent over HTTPS strictly to check public medical registries (MedlinePlus, PubMed, RxNorm, openFDA) and generate a verified summary. Symptom text and medicine names are never stored in Worker databases or written to server logs. Operational security metadata is stored strictly in locked backend-only Firebase storage with client access disabled."
                 )
                 LegalBlock(
                     title = "4. Shared-Device Safety Controls",
@@ -363,6 +363,10 @@ fun LegalScreen(
                 LegalBlock(
                     title = "6. Permissions Used",
                     body = "• Internet & Network State: optional online registry checks.\n• Microphone (optional, only if you tap Speak): native Android speech-to-text.\n• Zero camera, location, contacts, or external storage permissions."
+                )
+                LegalBlock(
+                    title = "7. Security, Fraud Prevention & Rate Limiting",
+                    body = "To protect service availability, prevent abuse/fraud, and enforce API rate limits, our backend records the request IP address (paired with a salted SHA-256 key and internal generated handle), basic device type (manufacturer, model, and OS version — never IMEI, serial number, phone number, or advertising ID), API route/status/latency, and approximate time spent per app section in locked backend-only storage. Symptom text, medicine names, and quiz answers are never persisted in these logs."
                 )
             }
 
