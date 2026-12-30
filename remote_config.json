@@ -1,0 +1,52 @@
+{
+  "parameters": {
+    "require_admin_approval": {
+      "defaultValue": {
+        "value": "true"
+      },
+      "valueType": "BOOLEAN"
+    }
+  },
+  "parameterGroups": {
+    "ClearStep": {
+      "description": "ClearStep Android app kill-switch & status screen controls (active | maintenance | temporarily_down | error_404)",
+      "parameters": {
+        "clearstep_app_status": {
+          "defaultValue": {
+            "value": "active"
+          },
+          "description": "Allowed values: active, maintenance, temporarily_down, error_404",
+          "valueType": "STRING"
+        },
+        "clearstep_status_title": {
+          "defaultValue": {
+            "value": ""
+          },
+          "description": "Optional custom heading override (leave blank for built-in default)",
+          "valueType": "STRING"
+        },
+        "clearstep_status_message": {
+          "defaultValue": {
+            "value": ""
+          },
+          "description": "Optional custom message shown to users (leave blank for built-in default)",
+          "valueType": "STRING"
+        },
+        "clearstep_status_eta": {
+          "defaultValue": {
+            "value": ""
+          },
+          "description": "Optional ETA pill text, e.g. 'Back in ~30 minutes'",
+          "valueType": "STRING"
+        },
+        "clearstep_allow_offline_guides": {
+          "defaultValue": {
+            "value": "true"
+          },
+          "description": "Keep Offline SOS & Emergency guides accessible while status screen is active",
+          "valueType": "BOOLEAN"
+        }
+      }
+    }
+  }
+}

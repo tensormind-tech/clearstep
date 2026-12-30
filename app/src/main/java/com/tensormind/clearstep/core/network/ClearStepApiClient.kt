@@ -2,6 +2,7 @@ package com.tensormind.clearstep.core.network
 
 import android.os.Build
 import com.tensormind.clearstep.BuildConfig
+import com.tensormind.clearstep.core.model.AppStatusResponse
 import com.tensormind.clearstep.core.model.FollowupChatRequest
 import com.tensormind.clearstep.core.model.FollowupChatResponse
 import com.tensormind.clearstep.core.model.MedicineCheckResponse
@@ -256,6 +257,25 @@ class ClearStepApiClient(
                     error("HTTP ${res.code}: ${raw.take(120)}")
                 }
                 json.decodeFromString<VisualGuidesResponse>(raw)
+            }
+        }
+    }
+
+    suspend fun fetchAppStatus(forceRefresh: Boolean = false): Result<AppStatusResponse> = withContext(Dispatchers.IO) {
+        if (!isConfigured) {
+            return@withContext Result.success(AppStatusResponse(mode = "active"))
+        }
+        runCatching {
+            val suffix = if (forceRefresh) "?refresh=1" else ""
+            val httpReq = Request.Builder()
+                .url("$baseUrl/api/app-status$suffix")
+                .get()
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(httpReq).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (!res.isSuccessful) error("HTTP ${res.code}")
+                json.decodeFromString<AppStatusResponse>(raw)
             }
         }
     }

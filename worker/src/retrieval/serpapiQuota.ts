@@ -10,17 +10,47 @@ export const SERP_MONTHLY_LIMIT = 30;
 export const SERP_BURST_LIMIT = 5;
 export const SERP_COOLDOWN_MS = 3 * 60 * 60 * 1000; // 3 hours
 
+const DEFAULT_DB_URL = "https://medintelli-team-default-rtdb.firebaseio.com";
+const MAX_EXTRA_MONTHLY = 1000;
+const MAX_EXTRA_BURST = 100;
+// Hard anti-runaway loop guard even for exempt IPs (prevents an accidental script draining all credits).
+const EXEMPT_HOURLY_CAP = 150;
+const HOUR_MS = 60 * 60 * 1000;
+
 interface QuotaDocState {
   monthKey: string;
   monthUsed: number;
   burstUsed: number;
   cooldownUntilMs: number;
+  hourWindowStartMs: number;
+  hourUsed: number;
   updateTime?: string;
 }
+
+interface RtdbOverride {
+  exempt: boolean;
+  bypassCooldown: boolean;
+  extraCredits: number;
+  extraBurst: number;
+  resetCooldownBeforeMs: number;
+  expiresAtMs: number;
+}
+
+const EMPTY_OVERRIDE: RtdbOverride = {
+  exempt: false,
+  bypassCooldown: false,
+  extraCredits: 0,
+  extraBurst: 0,
+  resetCooldownBeforeMs: 0,
+  expiresAtMs: 0,
+};
 
 // Per-isolate fallback + serialization lock (so double-taps cannot bypass burst count).
 const memoryStore = new Map<string, QuotaDocState>();
 const keyLocks = new Map<string, Promise<unknown>>();
+// Brief 15s cache for RTDB overrides per ipKey to keep latency fast while Console edits apply almost instantly.
+const overrideCache = new Map<string, { value: RtdbOverride; fetchedAtMs: number }>();
+const OVERRIDE_CACHE_TTL_MS = 15_000;
 
 function currentMonthKey(nowMs: number): string {
   const d = new Date(nowMs);
@@ -35,12 +65,132 @@ function secondsUntilNextMonth(nowMs: number): number {
   return Math.max(60, Math.ceil((next - nowMs) / 1000));
 }
 
-function normalizeState(raw: QuotaDocState | null, nowMs: number): QuotaDocState {
+function resolveDbUrl(env: Env): string {
+  return (env.FIREBASE_DATABASE_URL ?? DEFAULT_DB_URL).trim().replace(/\/+$/, "");
+}
+
+/** Strict key sanitizer for convenience RTDB lookups (`1.2.3.4` -> `1_2_3_4`, IPv6 `:` -> `_`). */
+function safeIpRtdbKey(ipAddress: string): string | null {
+  const clean = ipAddress.trim().toLowerCase();
+  if (!clean || clean === "unknown") return null;
+  // Reject anything that isn't IPv4/IPv6 characters before encoding as a single RTDB path segment.
+  if (!/^[0-9a-f.:]+$/.test(clean)) return null;
+  return clean.replace(/[.:]/g, "_").slice(0, 64);
+}
+
+function parseSafeOverride(raw: unknown, nowMs: number): RtdbOverride | null {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+
+  const expiresRaw = Number(obj.expiresAtMs ?? 0);
+  const expiresAtMs = Number.isFinite(expiresRaw) && expiresRaw > 0 ? Math.floor(expiresRaw) : 0;
+  // Automatically disable expired overrides (fail-closed).
+  if (expiresAtMs > 0 && nowMs >= expiresAtMs) return EMPTY_OVERRIDE;
+
+  const extraCreditsRaw = Number(obj.extraCredits ?? 0);
+  const extraCredits =
+    Number.isFinite(extraCreditsRaw) && extraCreditsRaw > 0
+      ? Math.min(MAX_EXTRA_MONTHLY, Math.floor(extraCreditsRaw))
+      : 0;
+
+  const extraBurstRaw = Number(obj.extraBurst ?? 0);
+  const extraBurst =
+    Number.isFinite(extraBurstRaw) && extraBurstRaw > 0
+      ? Math.min(MAX_EXTRA_BURST, Math.floor(extraBurstRaw))
+      : 0;
+
+  const resetRaw = Number(obj.resetCooldownBeforeMs ?? 0);
+  const resetCooldownBeforeMs =
+    Number.isFinite(resetRaw) && resetRaw > 0 ? Math.floor(resetRaw) : 0;
+
+  return {
+    exempt: obj.exempt === true,
+    bypassCooldown: obj.bypassCooldown === true,
+    extraCredits,
+    extraBurst,
+    resetCooldownBeforeMs,
+    expiresAtMs,
+  };
+}
+
+/**
+ * Loads tamper-proof IP exception / extra-credit unlocks strictly from locked Firebase RTDB
+ * (".read": false, ".write": false for clients; Admin OAuth token on Worker only).
+ * Matches edge-verified CF-Connecting-IP hash (`/clearstep/serpapiOverrides/{ipKey}`)
+ * or owner-friendly sanitized IP key (`/clearstep/serpapiOverrides/byIp/{ip_underscored}`).
+ * Zero client headers/body fields can ever influence this lookup.
+ */
+async function loadRtdbOverride(
+  ipKey: string,
+  ipAddress: string,
+  env: Env,
+  token: string | null,
+  nowMs: number,
+): Promise<RtdbOverride> {
+  if (!token) return EMPTY_OVERRIDE;
+
+  const cached = overrideCache.get(ipKey);
+  if (cached && nowMs - cached.fetchedAtMs < OVERRIDE_CACHE_TTL_MS) {
+    if (cached.value.expiresAtMs > 0 && nowMs >= cached.value.expiresAtMs) {
+      return EMPTY_OVERRIDE;
+    }
+    return cached.value;
+  }
+
+  const dbUrl = resolveDbUrl(env);
+  const fetchNode = async (path: string): Promise<RtdbOverride | null> => {
+    try {
+      const res = await fetch(`${dbUrl}${path}.json`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(3500),
+      });
+      if (!res.ok) return null;
+      const json = await res.json();
+      if (json === null) return null;
+      return parseSafeOverride(json, nowMs);
+    } catch {
+      return null;
+    }
+  };
+
+  // Primary lookup: salted SHA-256 ipKey; secondary convenience lookup: sanitized CF-Connecting-IP.
+  let ov = await fetchNode(`/clearstep/serpapiOverrides/${encodeURIComponent(ipKey)}`);
+  if (!ov) {
+    const byIpKey = safeIpRtdbKey(ipAddress);
+    if (byIpKey) {
+      ov = await fetchNode(`/clearstep/serpapiOverrides/byIp/${encodeURIComponent(byIpKey)}`);
+    }
+  }
+
+  const finalOv = ov ?? EMPTY_OVERRIDE;
+  overrideCache.set(ipKey, { value: finalOv, fetchedAtMs: nowMs });
+  return finalOv;
+}
+
+function normalizeState(
+  raw: QuotaDocState | null,
+  ov: RtdbOverride,
+  nowMs: number,
+): QuotaDocState {
   const mKey = currentMonthKey(nowMs);
   const monthSame = raw?.monthKey === mKey;
   let monthUsed = monthSame ? Math.max(0, raw!.monthUsed) : 0;
   let burstUsed = raw ? Math.max(0, raw.burstUsed) : 0;
   let cooldownUntilMs = raw ? Math.max(0, raw.cooldownUntilMs) : 0;
+  let hourWindowStartMs = raw ? Math.max(0, raw.hourWindowStartMs) : nowMs;
+  let hourUsed = raw ? Math.max(0, raw.hourUsed) : 0;
+
+  if (nowMs - hourWindowStartMs >= HOUR_MS) {
+    hourWindowStartMs = nowMs;
+    hourUsed = 0;
+  }
+
+  // One-shot cooldown reset set by admin in RTDB (does not touch other users).
+  if (ov.resetCooldownBeforeMs > 0 && cooldownUntilMs > 0 && cooldownUntilMs <= ov.resetCooldownBeforeMs) {
+    cooldownUntilMs = 0;
+    burstUsed = 0;
+  }
 
   if (cooldownUntilMs > 0 && nowMs >= cooldownUntilMs) {
     burstUsed = 0;
@@ -48,7 +198,6 @@ function normalizeState(raw: QuotaDocState | null, nowMs: number): QuotaDocState
   }
   if (!monthSame) {
     monthUsed = 0;
-    // Note: keep an active short 3h cooldown across midnight month rollovers to prevent abuse.
     if (cooldownUntilMs === 0) burstUsed = 0;
   }
 
@@ -57,6 +206,8 @@ function normalizeState(raw: QuotaDocState | null, nowMs: number): QuotaDocState
     monthUsed,
     burstUsed,
     cooldownUntilMs,
+    hourWindowStartMs,
+    hourUsed,
     updateTime: raw?.updateTime,
   };
 }
@@ -66,27 +217,36 @@ function buildMeta(
   allowed: boolean,
   reason: SerpQuotaMeta["reason"],
   state: QuotaDocState,
+  ov: RtdbOverride,
   nowMs: number,
   opts?: { usedLive?: boolean; cacheHit?: boolean },
 ): SerpQuotaMeta {
+  const effectiveMonthLimit = ov.exempt ? 9999 : SERP_MONTHLY_LIMIT + ov.extraCredits;
+  const effectiveBurstLimit = ov.exempt || ov.bypassCooldown ? 999 : SERP_BURST_LIMIT + ov.extraBurst;
+  const cooldownActive = !ov.exempt && !ov.bypassCooldown && state.cooldownUntilMs > nowMs;
+
   const retryAfterSec =
-    reason === "monthly_limit"
-      ? secondsUntilNextMonth(nowMs)
-      : state.cooldownUntilMs > nowMs
-        ? Math.max(1, Math.ceil((state.cooldownUntilMs - nowMs) / 1000))
-        : 0;
+    reason === "loop_guard"
+      ? Math.max(60, Math.ceil((state.hourWindowStartMs + HOUR_MS - nowMs) / 1000))
+      : reason === "monthly_limit"
+        ? secondsUntilNextMonth(nowMs)
+        : cooldownActive
+          ? Math.max(1, Math.ceil((state.cooldownUntilMs - nowMs) / 1000))
+          : 0;
+
   return {
     configured,
     allowed,
     reason,
     usedLive: opts?.usedLive ?? false,
     cacheHit: opts?.cacheHit ?? false,
+    exempt: ov.exempt,
     monthKey: state.monthKey,
     monthUsed: state.monthUsed,
-    monthLimit: SERP_MONTHLY_LIMIT,
+    monthLimit: effectiveMonthLimit,
     burstUsed: state.burstUsed,
-    burstLimit: SERP_BURST_LIMIT,
-    cooldownUntilMs: state.cooldownUntilMs > nowMs ? state.cooldownUntilMs : null,
+    burstLimit: effectiveBurstLimit,
+    cooldownUntilMs: cooldownActive ? state.cooldownUntilMs : null,
     retryAfterSec,
   };
 }
@@ -102,6 +262,8 @@ interface FsQuotaJson {
     monthUsed?: { integerValue?: string };
     burstUsed?: { integerValue?: string };
     cooldownUntilMs?: { integerValue?: string };
+    hourWindowStartMs?: { integerValue?: string };
+    hourUsed?: { integerValue?: string };
   };
 }
 
@@ -112,6 +274,8 @@ function parseFsQuota(json: FsQuotaJson): QuotaDocState {
     monthUsed: Number(f.monthUsed?.integerValue ?? "0") || 0,
     burstUsed: Number(f.burstUsed?.integerValue ?? "0") || 0,
     cooldownUntilMs: Number(f.cooldownUntilMs?.integerValue ?? "0") || 0,
+    hourWindowStartMs: Number(f.hourWindowStartMs?.integerValue ?? "0") || 0,
+    hourUsed: Number(f.hourUsed?.integerValue ?? "0") || 0,
     updateTime: json.updateTime,
   };
 }
@@ -141,6 +305,9 @@ async function writeFsQuota(
   token: string,
   ipKey: string,
   next: QuotaDocState,
+  monthLimit: number,
+  burstLimit: number,
+  exempt: boolean,
   exists: boolean,
   expectedUpdateTime?: string,
 ): Promise<{ ok: boolean; conflict: boolean; updateTime?: string }> {
@@ -157,8 +324,11 @@ async function writeFsQuota(
       monthUsed: { integerValue: String(next.monthUsed) },
       burstUsed: { integerValue: String(next.burstUsed) },
       cooldownUntilMs: { integerValue: String(next.cooldownUntilMs) },
-      monthLimit: { integerValue: String(SERP_MONTHLY_LIMIT) },
-      burstLimit: { integerValue: String(SERP_BURST_LIMIT) },
+      hourWindowStartMs: { integerValue: String(next.hourWindowStartMs) },
+      hourUsed: { integerValue: String(next.hourUsed) },
+      monthLimit: { integerValue: String(monthLimit) },
+      burstLimit: { integerValue: String(burstLimit) },
+      exempt: { booleanValue: exempt },
       updatedAtMs: { integerValue: String(Date.now()) },
     },
   };
@@ -183,6 +353,38 @@ async function writeFsQuota(
   }
 }
 
+async function mirrorUsageToRtdb(
+  env: Env,
+  token: string | null,
+  ipKey: string,
+  username: string,
+  next: QuotaDocState,
+  monthLimit: number,
+  burstLimit: number,
+  exempt: boolean,
+): Promise<void> {
+  if (!token) return;
+  await fetch(`${resolveDbUrl(env)}/clearstep/serpapiUsage/${encodeURIComponent(ipKey)}.json`, {
+    method: "PATCH",
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      username,
+      monthKey: next.monthKey,
+      monthUsed: next.monthUsed,
+      monthLimit,
+      burstUsed: next.burstUsed,
+      burstLimit,
+      cooldownUntilMs: next.cooldownUntilMs > Date.now() ? next.cooldownUntilMs : 0,
+      exempt,
+      updatedAtMs: Date.now(),
+    }),
+    signal: AbortSignal.timeout(3500),
+  }).catch(() => undefined);
+}
+
 async function withKeyLock<T>(ipKey: string, fn: () => Promise<T>): Promise<T> {
   const prev = keyLocks.get(ipKey) ?? Promise.resolve();
   let release!: () => void;
@@ -198,18 +400,58 @@ async function withKeyLock<T>(ipKey: string, fn: () => Promise<T>): Promise<T> {
   }
 }
 
+function evaluateLimits(
+  cur: QuotaDocState,
+  ov: RtdbOverride,
+  nowMs: number,
+): SerpQuotaMeta["reason"] {
+  if (ov.exempt) {
+    return cur.hourUsed >= EXEMPT_HOURLY_CAP ? "loop_guard" : "ok";
+  }
+  if (cur.monthUsed >= SERP_MONTHLY_LIMIT + ov.extraCredits) {
+    return "monthly_limit";
+  }
+  if (!ov.bypassCooldown && cur.cooldownUntilMs > nowMs) {
+    return "cooldown";
+  }
+  return "ok";
+}
+
+function advanceUsage(
+  cur: QuotaDocState,
+  ov: RtdbOverride,
+  nowMs: number,
+): QuotaDocState {
+  const effBurst = SERP_BURST_LIMIT + ov.extraBurst;
+  const nextBurst = ov.exempt || ov.bypassCooldown ? 0 : cur.burstUsed + 1;
+  const triggersCooldown = !ov.exempt && !ov.bypassCooldown && nextBurst >= effBurst;
+  return {
+    monthKey: cur.monthKey,
+    monthUsed: cur.monthUsed + 1,
+    burstUsed: ov.exempt || ov.bypassCooldown ? cur.burstUsed : Math.min(effBurst, nextBurst),
+    cooldownUntilMs: triggersCooldown ? nowMs + SERP_COOLDOWN_MS : 0,
+    hourWindowStartMs: cur.hourWindowStartMs,
+    hourUsed: cur.hourUsed + 1,
+  };
+}
+
 export async function getSerpQuotaStatus(request: Request, env: Env): Promise<SerpQuotaMeta> {
   const configured = Boolean((env.SERPAPI_API_KEY ?? "").trim());
   const nowMs = Date.now();
-  const { ipKey } = await deriveUserIdentity(request, env);
+  const { ipKey, ipAddress } = await deriveUserIdentity(request, env);
 
   let raw = memoryStore.get(ipKey) ?? null;
+  let ov = EMPTY_OVERRIDE;
   const sa = parseServiceAccount(env);
   if (sa) {
     const token = await getAccessToken(sa);
     if (token) {
       const projectId = resolveFirebaseProjectId(env, sa);
-      const fsRead = await readFsQuota(projectId, token, ipKey);
+      const [fsRead, rtdbOv] = await Promise.all([
+        readFsQuota(projectId, token, ipKey),
+        loadRtdbOverride(ipKey, ipAddress, env, token, nowMs),
+      ]);
+      ov = rtdbOv;
       if (fsRead.ok) {
         raw = fsRead.state;
         if (raw) memoryStore.set(ipKey, raw);
@@ -217,108 +459,94 @@ export async function getSerpQuotaStatus(request: Request, env: Env): Promise<Se
     }
   }
 
-  const state = normalizeState(raw, nowMs);
-  if (!configured) {
-    return buildMeta(false, false, "not_configured", state, nowMs);
-  }
-  if (state.monthUsed >= SERP_MONTHLY_LIMIT) {
-    return buildMeta(true, false, "monthly_limit", state, nowMs);
-  }
-  if (state.cooldownUntilMs > nowMs) {
-    return buildMeta(true, false, "cooldown", state, nowMs);
-  }
-  return buildMeta(true, true, "ok", state, nowMs);
+  const state = normalizeState(raw, ov, nowMs);
+  if (!configured) return buildMeta(false, false, "not_configured", state, ov, nowMs);
+  const verdict = evaluateLimits(state, ov, nowMs);
+  return buildMeta(true, verdict === "ok", verdict, state, ov, nowMs);
 }
 
 /**
- * Atomically checks and reserves 1 live SerpApi credit for the caller (per salted IP hash).
- * Policy: 30 uses / UTC month; after 5 uses, enforces a 3-hour cooldown.
+ * Atomically checks RTDB overrides + reserves 1 live SerpApi credit per salted IP hash.
+ * Base policy: 30 uses / UTC month; after 5 uses, enforces a 3-hour cooldown.
+ * Tamper-proof RTDB overrides (`/clearstep/serpapiOverrides/{ipKey}`) can grant
+ * `exempt: true`, `bypassCooldown: true`, `extraCredits`, `extraBurst`, or `resetCooldownBeforeMs`.
  */
 export async function reserveSerpQuota(request: Request, env: Env): Promise<SerpQuotaMeta> {
   const configured = Boolean((env.SERPAPI_API_KEY ?? "").trim());
-  const { ipKey } = await deriveUserIdentity(request, env);
+  const { ipKey, ipAddress, username } = await deriveUserIdentity(request, env);
 
   if (!configured) {
-    const empty = normalizeState(memoryStore.get(ipKey) ?? null, Date.now());
-    return buildMeta(false, false, "not_configured", empty, Date.now());
+    const empty = normalizeState(memoryStore.get(ipKey) ?? null, EMPTY_OVERRIDE, Date.now());
+    return buildMeta(false, false, "not_configured", empty, EMPTY_OVERRIDE, Date.now());
   }
 
   return withKeyLock(ipKey, async () => {
     const sa = parseServiceAccount(env);
     const token = sa ? await getAccessToken(sa) : null;
     const projectId = sa ? resolveFirebaseProjectId(env, sa) : "";
+    const ov = await loadRtdbOverride(ipKey, ipAddress, env, token, Date.now());
+    const effMonth = ov.exempt ? 9999 : SERP_MONTHLY_LIMIT + ov.extraCredits;
+    const effBurst = ov.exempt || ov.bypassCooldown ? 999 : SERP_BURST_LIMIT + ov.extraBurst;
 
     if (sa && token) {
-      // Try atomic optimistic update (up to 2 attempts on contention).
       for (let attempt = 0; attempt < 2; attempt++) {
         const nowMs = Date.now();
         const fsRead = await readFsQuota(projectId, token, ipKey);
-        if (!fsRead.ok) break; // fall through to isolate memory guard
+        if (!fsRead.ok) break;
 
-        const cur = normalizeState(fsRead.state, nowMs);
-        if (cur.monthUsed >= SERP_MONTHLY_LIMIT) {
+        const cur = normalizeState(fsRead.state, ov, nowMs);
+        const verdict = evaluateLimits(cur, ov, nowMs);
+        if (verdict !== "ok") {
           memoryStore.set(ipKey, cur);
-          return buildMeta(true, false, "monthly_limit", cur, nowMs);
-        }
-        if (cur.cooldownUntilMs > nowMs) {
-          memoryStore.set(ipKey, cur);
-          return buildMeta(true, false, "cooldown", cur, nowMs);
+          return buildMeta(true, false, verdict, cur, ov, nowMs);
         }
 
-        const nextBurst = cur.burstUsed + 1;
-        const next: QuotaDocState = {
-          monthKey: cur.monthKey,
-          monthUsed: cur.monthUsed + 1,
-          burstUsed: Math.min(SERP_BURST_LIMIT, nextBurst),
-          cooldownUntilMs: nextBurst >= SERP_BURST_LIMIT ? nowMs + SERP_COOLDOWN_MS : 0,
-        };
-
+        const next = advanceUsage(cur, ov, nowMs);
         const fsWrite = await writeFsQuota(
           projectId,
           token,
           ipKey,
           next,
+          effMonth,
+          effBurst,
+          ov.exempt,
           fsRead.exists,
           fsRead.state?.updateTime,
         );
         if (fsWrite.ok) {
           next.updateTime = fsWrite.updateTime;
           memoryStore.set(ipKey, next);
-          return buildMeta(true, true, "ok", next, nowMs, { usedLive: true, cacheHit: false });
+          await mirrorUsageToRtdb(env, token, ipKey, username, next, effMonth, effBurst, ov.exempt);
+          return buildMeta(true, true, "ok", next, ov, nowMs, { usedLive: true, cacheHit: false });
         }
         if (!fsWrite.conflict) break;
       }
     }
 
-    // Isolate memory fallback if Firestore is temporarily unreachable.
+    // Isolate memory fallback if Firestore is temporarily unreachable (fail-closed against abuse).
     const nowMs = Date.now();
-    const cur = normalizeState(memoryStore.get(ipKey) ?? null, nowMs);
-    if (cur.monthUsed >= SERP_MONTHLY_LIMIT) {
-      return buildMeta(true, false, "monthly_limit", cur, nowMs);
+    const cur = normalizeState(memoryStore.get(ipKey) ?? null, ov, nowMs);
+    const verdict = evaluateLimits(cur, ov, nowMs);
+    if (verdict !== "ok") {
+      return buildMeta(true, false, verdict, cur, ov, nowMs);
     }
-    if (cur.cooldownUntilMs > nowMs) {
-      return buildMeta(true, false, "cooldown", cur, nowMs);
-    }
-    const nextBurst = cur.burstUsed + 1;
-    const next: QuotaDocState = {
-      monthKey: cur.monthKey,
-      monthUsed: cur.monthUsed + 1,
-      burstUsed: Math.min(SERP_BURST_LIMIT, nextBurst),
-      cooldownUntilMs: nextBurst >= SERP_BURST_LIMIT ? nowMs + SERP_COOLDOWN_MS : 0,
-    };
+    const next = advanceUsage(cur, ov, nowMs);
     memoryStore.set(ipKey, next);
-    return buildMeta(true, true, "ok", next, nowMs, { usedLive: true, cacheHit: false });
+    return buildMeta(true, true, "ok", next, ov, nowMs, { usedLive: true, cacheHit: false });
   });
 }
 
 /** Refunds 1 credit if an upstream SerpApi call failed due to network/5xx error (not user fault). */
 export async function refundSerpQuota(request: Request, env: Env): Promise<void> {
-  const { ipKey } = await deriveUserIdentity(request, env);
+  const { ipKey, ipAddress, username } = await deriveUserIdentity(request, env);
   await withKeyLock(ipKey, async () => {
     const nowMs = Date.now();
     const sa = parseServiceAccount(env);
     const token = sa ? await getAccessToken(sa) : null;
     const projectId = sa ? resolveFirebaseProjectId(env, sa) : "";
+    const ov = await loadRtdbOverride(ipKey, ipAddress, env, token, nowMs);
+    const effMonth = ov.exempt ? 9999 : SERP_MONTHLY_LIMIT + ov.extraCredits;
+    const effBurst = ov.exempt || ov.bypassCooldown ? 999 : SERP_BURST_LIMIT + ov.extraBurst;
 
     if (sa && token) {
       const fsRead = await readFsQuota(projectId, token, ipKey);
@@ -329,13 +557,25 @@ export async function refundSerpQuota(request: Request, env: Env): Promise<void>
           monthKey: cur.monthKey || currentMonthKey(nowMs),
           monthUsed: Math.max(0, cur.monthUsed - 1),
           burstUsed: nextBurst,
-          // Only lift cooldown if it was just triggered by the failed 5th call
-          cooldownUntilMs: cur.burstUsed >= SERP_BURST_LIMIT && nextBurst < SERP_BURST_LIMIT ? 0 : cur.cooldownUntilMs,
+          hourWindowStartMs: cur.hourWindowStartMs || nowMs,
+          hourUsed: Math.max(0, cur.hourUsed - 1),
+          cooldownUntilMs: cur.burstUsed >= effBurst && nextBurst < effBurst ? 0 : cur.cooldownUntilMs,
         };
-        const fsWrite = await writeFsQuota(projectId, token, ipKey, next, true, cur.updateTime);
+        const fsWrite = await writeFsQuota(
+          projectId,
+          token,
+          ipKey,
+          next,
+          effMonth,
+          effBurst,
+          ov.exempt,
+          true,
+          cur.updateTime,
+        );
         if (fsWrite.ok) {
           next.updateTime = fsWrite.updateTime;
           memoryStore.set(ipKey, next);
+          await mirrorUsageToRtdb(env, token, ipKey, username, next, effMonth, effBurst, ov.exempt);
           return;
         }
       }
@@ -348,7 +588,8 @@ export async function refundSerpQuota(request: Request, env: Env): Promise<void>
         ...mem,
         monthUsed: Math.max(0, mem.monthUsed - 1),
         burstUsed: nextBurst,
-        cooldownUntilMs: mem.burstUsed >= SERP_BURST_LIMIT && nextBurst < SERP_BURST_LIMIT ? 0 : mem.cooldownUntilMs,
+        hourUsed: Math.max(0, mem.hourUsed - 1),
+        cooldownUntilMs: mem.burstUsed >= effBurst && nextBurst < effBurst ? 0 : mem.cooldownUntilMs,
       });
     }
   });
@@ -359,7 +600,6 @@ export function createSerpQuotaContext(request: Request, env: Env) {
   let liveReservedThisRequest = false;
   return {
     consumeOnce: async (): Promise<SerpQuotaMeta> => {
-      // Never charge more than 1 quota credit during a single request lifecycle.
       if (liveReservedThisRequest && lastMeta) return lastMeta;
       const meta = await reserveSerpQuota(request, env);
       lastMeta = meta;

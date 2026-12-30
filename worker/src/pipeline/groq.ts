@@ -22,6 +22,10 @@ function safeParseJsonObject(raw: string): unknown {
   }
 }
 
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
 export async function callGroqJson(
   env: Env,
   model: string,
@@ -40,7 +44,8 @@ export async function callGroqJson(
   );
 
   let lastErr: unknown = new Error("GROQ_FAILED");
-  for (const candidate of candidates) {
+  for (let i = 0; i < candidates.length; i++) {
+    const candidate = candidates[i];
     try {
       const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
         method: "POST",
@@ -60,6 +65,14 @@ export async function callGroqJson(
 
       if (!res.ok) {
         lastErr = new Error(`GROQ_HTTP_${res.status}`);
+        // Brief backoff on transient rate-limit / overload before trying the next model.
+        if (i < candidates.length - 1 && (res.status === 429 || res.status === 503 || res.status === 504)) {
+          const retryAfter = Number(res.headers.get("Retry-After") ?? "0");
+          const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
+            ? Math.min(2000, Math.round(retryAfter * 1000))
+            : 650;
+          await sleep(waitMs);
+        }
         continue;
       }
 
@@ -74,6 +87,7 @@ export async function callGroqJson(
       return safeParseJsonObject(content);
     } catch (e) {
       lastErr = e;
+      if (i < candidates.length - 1) await sleep(350);
     }
   }
   throw lastErr;

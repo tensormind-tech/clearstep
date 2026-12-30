@@ -2,21 +2,9 @@ import { Env, SerpQuotaMeta, SourceRef } from "../types";
 import { SerpQuotaContext } from "./serpapiQuota";
 
 const SERP_ENDPOINT = "https://serpapi.com/search.json";
-const SERP_TIMEOUT_MS = 6500;
-
-const TRUSTED_WEB_HOSTS = [
-  "who.int",
-  "cdc.gov",
-  "nhs.uk",
-  "mayoclinic.org",
-  "medlineplus.gov",
-  "nih.gov",
-  "clevelandclinic.org",
-  "hopkinsmedicine.org",
-];
+const SERP_TIMEOUT_MS = 7500;
 
 const TRUSTED_IMAGE_HOSTS = [
-  "wikimedia.org",
   "who.int",
   "cdc.gov",
   "nhs.uk",
@@ -27,12 +15,6 @@ const TRUSTED_IMAGE_HOSTS = [
   "hopkinsmedicine.org",
   "nih.gov",
 ];
-
-const WEB_SITE_QUERY =
-  "(site:who.int OR site:cdc.gov OR site:nhs.uk OR site:mayoclinic.org OR site:medlineplus.gov OR site:nih.gov)";
-
-const IMG_SITE_QUERY =
-  "(site:wikimedia.org OR site:who.int OR site:cdc.gov OR site:nhs.uk OR site:medlineplus.gov OR site:mayoclinic.org OR site:dermnetnz.org OR site:clevelandclinic.org)";
 
 function hostMatchesAllowlist(rawUrl: string, allowlist: string[]): string | null {
   try {
@@ -58,7 +40,6 @@ function orgLabelFromHost(host: string): string {
   if (host.includes("clevelandclinic.org")) return "Cleveland Clinic";
   if (host.includes("hopkinsmedicine.org")) return "Johns Hopkins";
   if (host.includes("dermnetnz.org")) return "DermNet";
-  if (host.includes("wikimedia.org")) return "Wikimedia Commons";
   return host;
 }
 
@@ -72,7 +53,7 @@ interface SerpFetchOutcome {
 /**
  * Key-free Cloudflare Edge cached wrapper around SerpApi.
  * - Checks edge cache FIRST (0 credits, 0 user quota burned on cache HIT).
- * - Reserves 1 user quota unit ONLY on cache MISS.
+ * - Reserves 1 user quota unit ONLY on cache MISS (max 1 per request via quotaCtx.consumeOnce()).
  * - Refunds quota if upstream SerpApi fails with timeout/5xx/network error.
  * - NEVER logs SERPAPI_API_KEY or full upstream URL.
  */
@@ -82,6 +63,7 @@ async function serpCachedFetch(
   ttlSeconds: number,
   env: Env,
   quotaCtx: SerpQuotaContext,
+  skipQuotaCheck = false,
 ): Promise<SerpFetchOutcome> {
   const apiKey = (env.SERPAPI_API_KEY ?? "").trim();
   if (!apiKey) {
@@ -95,7 +77,7 @@ async function serpCachedFetch(
   }
   const cacheUrl = `https://serpapi-cache.clearstep.internal/${cacheBucket}?${normalizedParams.toString()}`;
   const cacheKey = new Request(cacheUrl, { method: "GET" });
-  const canCache = typeof caches !== "undefined" && "default" in caches;
+  const canCache = ttlSeconds > 0 && typeof caches !== "undefined" && "default" in caches;
 
   if (canCache) {
     const hit = await caches.default.match(cacheKey).catch(() => undefined);
@@ -107,7 +89,7 @@ async function serpCachedFetch(
         return {
           data,
           cacheHit: true,
-          quotaMeta: (await quotaCtx.getStatus()),
+          quotaMeta: await quotaCtx.getStatus(),
           failedUpstream: false,
         };
       } catch {
@@ -116,9 +98,14 @@ async function serpCachedFetch(
     }
   }
 
-  const quota = await quotaCtx.consumeOnce();
-  if (!quota.allowed) {
-    return { data: null, cacheHit: false, quotaMeta: quota, failedUpstream: false };
+  let quotaMeta: SerpQuotaMeta;
+  if (skipQuotaCheck) {
+    quotaMeta = await quotaCtx.getStatus();
+  } else {
+    quotaMeta = await quotaCtx.consumeOnce();
+    if (!quotaMeta.allowed) {
+      return { data: null, cacheHit: false, quotaMeta, failedUpstream: false };
+    }
   }
 
   const reqParams = new URLSearchParams(normalizedParams);
@@ -131,17 +118,17 @@ async function serpCachedFetch(
       headers: { Accept: "application/json" },
     });
     if (!res.ok) {
-      await quotaCtx.refundIfNeeded();
+      if (!skipQuotaCheck) await quotaCtx.refundIfNeeded();
       return { data: null, cacheHit: false, quotaMeta: await quotaCtx.getStatus(), failedUpstream: true };
     }
     const raw = await res.text();
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (parsed.error) {
-      await quotaCtx.refundIfNeeded();
+      if (!skipQuotaCheck) await quotaCtx.refundIfNeeded();
       return { data: null, cacheHit: false, quotaMeta: await quotaCtx.getStatus(), failedUpstream: true };
     }
 
-    if (canCache && raw.length < 400_000) {
+    if (canCache && raw.length < 450_000) {
       const cacheRes = new Response(raw, {
         status: 200,
         headers: { "Cache-Control": `public, max-age=${ttlSeconds}` },
@@ -152,60 +139,13 @@ async function serpCachedFetch(
     return {
       data: parsed,
       cacheHit: false,
-      quotaMeta: quota,
+      quotaMeta,
       failedUpstream: false,
     };
   } catch {
-    await quotaCtx.refundIfNeeded();
+    if (!skipQuotaCheck) await quotaCtx.refundIfNeeded();
     return { data: null, cacheHit: false, quotaMeta: await quotaCtx.getStatus(), failedUpstream: true };
   }
-}
-
-export async function fetchTrustedMedicalWeb(
-  query: string,
-  lang: string,
-  env: Env,
-  quotaCtx: SerpQuotaContext,
-): Promise<Array<Omit<SourceRef, "id">>> {
-  const cleanQ = query.replace(/[^\p{L}\p{N}\s\-']/gu, " ").replace(/\s+/g, " ").trim().slice(0, 72);
-  if (!cleanQ) return [];
-  const hl = (lang || "en").slice(0, 2).toLowerCase();
-  const outcome = await serpCachedFetch(
-    "medical-web",
-    {
-      engine: "google",
-      q: `${cleanQ} ${WEB_SITE_QUERY}`,
-      hl: ["en", "es", "fr", "hi", "ar", "sw"].includes(hl) ? hl : "en",
-      num: "5",
-      safe: "active",
-    },
-    60 * 60 * 24, // 24h edge cache
-    env,
-    quotaCtx,
-  );
-
-  if (!outcome.data) return [];
-  const organic = Array.isArray(outcome.data.organic_results) ? outcome.data.organic_results : [];
-  const results: Array<Omit<SourceRef, "id">> = [];
-  for (const item of organic) {
-    if (!item || typeof item !== "object") continue;
-    const rec = item as { title?: unknown; link?: unknown; snippet?: unknown };
-    const link = typeof rec.link === "string" ? rec.link : "";
-    const host = hostMatchesAllowlist(link, TRUSTED_WEB_HOSTS);
-    const title = typeof rec.title === "string" ? rec.title.trim().slice(0, 140) : "";
-    const snippet = typeof rec.snippet === "string" ? rec.snippet.trim().slice(0, 380) : "";
-    if (!host || !title || !snippet) continue;
-    results.push({
-      organization: `${orgLabelFromHost(host)} (Web)`,
-      title,
-      excerpt: snippet,
-      url: link,
-      status: outcome.cacheHit ? "CACHED" : "200 OK",
-      isOffline: false,
-    });
-    if (results.length >= 2) break;
-  }
-  return results;
 }
 
 const KNOWN_GENERIC_SALTS = [
@@ -236,7 +176,7 @@ export async function resolveBrandToGeneric(
       num: "4",
       safe: "active",
     },
-    60 * 60 * 24 * 7, // 7-day edge cache — compositions rarely change
+    60 * 60 * 24 * 7,
     env,
     quotaCtx,
   );
@@ -257,7 +197,6 @@ export async function resolveBrandToGeneric(
     new RegExp(`\\b${salt.replace(/\s+/g, "\\s+")}\\b`, "i").test(haystack),
   );
   if (matched.length === 0) return null;
-  // Normalize paracetamol -> acetaminophen so US RxNorm / openFDA resolves consistently
   const unique = Array.from(new Set(matched.map((m) => (m === "paracetamol" ? "acetaminophen" : m))));
   return unique[0];
 }
@@ -270,12 +209,56 @@ export interface NearbyPlaceItem {
   reviews: number | null;
   openState: string;
   phone: string;
+  website: string;
+  latitude: number | null;
+  longitude: number | null;
   directionsUrl: string;
+  thumbnailUrl: string;
+  photos: string[];
 }
 
-export async function fetchNearbyCare(
+async function fetchPlacePhotos(
+  dataId: string,
+  env: Env,
+  quotaCtx: SerpQuotaContext,
+): Promise<string[]> {
+  if (!dataId) return [];
+  const outcome = await serpCachedFetch(
+    "maps-photos",
+    {
+      engine: "google_maps_photos",
+      data_id: dataId,
+    },
+    60 * 60 * 24 * 7, // 7-day cache for clinic photos
+    env,
+    quotaCtx,
+    true, // Included under the single user city-search quota credit
+  );
+  if (!outcome.data) return [];
+  const rawPhotos = Array.isArray(outcome.data.photos) ? outcome.data.photos : [];
+  const urls: string[] = [];
+  for (const p of rawPhotos) {
+    if (!p || typeof p !== "object") continue;
+    const rec = p as { thumbnail?: unknown; image?: unknown };
+    const candidate =
+      (typeof rec.image === "string" && rec.image.startsWith("https://") ? rec.image : "") ||
+      (typeof rec.thumbnail === "string" && rec.thumbnail.startsWith("https://") ? rec.thumbnail : "");
+    if (candidate && !urls.includes(candidate)) {
+      urls.push(candidate);
+    }
+    if (urls.length >= 3) break;
+  }
+  return urls;
+}
+
+/**
+ * Searches Google Maps API (`engine=google_maps`) for the user's entered city ONLY,
+ * ranks strictly by best top-rated clinics/hospitals (rating + review confidence),
+ * and enriches the top 3 with real photos from Google Maps Photos API (`engine=google_maps_photos`).
+ */
+export async function fetchNearbyTopClinics(
   query: string,
-  areaHint: string,
+  cityArea: string,
   env: Env,
   quotaCtx: SerpQuotaContext,
 ): Promise<{
@@ -285,15 +268,24 @@ export async function fetchNearbyCare(
   quotaMeta: SerpQuotaMeta;
   failedUpstream: boolean;
 }> {
-  const safeQuery = query.replace(/[^\p{L}\p{N}\s\-']/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "clinic pharmacy";
-  const safeArea = areaHint.replace(/[^\p{L}\p{N}\s,\-']/gu, " ").replace(/\s+/g, " ").trim().slice(0, 64);
-  const fullQ = safeArea ? `${safeQuery} near ${safeArea}` : safeQuery;
+  const safeQuery = query.replace(/[^\p{L}\p{N}\s\-']/gu, " ").replace(/\s+/g, " ").trim().slice(0, 60) || "top rated clinic hospital";
+  const safeArea = cityArea.replace(/[^\p{L}\p{N}\s,\-']/gu, " ").replace(/\s+/g, " ").trim().slice(0, 64);
+
+  if (safeArea.length < 2) {
+    return {
+      places: [],
+      locationLabel: "",
+      cacheHit: false,
+      quotaMeta: await quotaCtx.getStatus(),
+      failedUpstream: false,
+    };
+  }
 
   const outcome = await serpCachedFetch(
-    "nearby-care",
+    "nearby-top-clinics",
     {
       engine: "google_maps",
-      q: fullQ,
+      q: `best ${safeQuery} in ${safeArea}`,
       type: "search",
       hl: "en",
     },
@@ -305,7 +297,7 @@ export async function fetchNearbyCare(
   if (!outcome.data) {
     return {
       places: [],
-      locationLabel: safeArea || "Your area",
+      locationLabel: safeArea,
       cacheHit: outcome.cacheHit,
       quotaMeta: outcome.quotaMeta,
       failedUpstream: outcome.failedUpstream,
@@ -313,7 +305,9 @@ export async function fetchNearbyCare(
   }
 
   const localResults = Array.isArray(outcome.data.local_results) ? outcome.data.local_results : [];
-  const places: NearbyPlaceItem[] = [];
+  type Candidate = NearbyPlaceItem & { dataId: string; score: number };
+  const candidates: Candidate[] = [];
+
   for (const item of localResults) {
     if (!item || typeof item !== "object") continue;
     const rec = item as {
@@ -324,35 +318,87 @@ export async function fetchNearbyCare(
       reviews?: unknown;
       open_state?: unknown;
       phone?: unknown;
+      website?: unknown;
+      thumbnail?: unknown;
+      data_id?: unknown;
       gps_coordinates?: { latitude?: number; longitude?: number };
-      place_id?: unknown;
     };
     const name = typeof rec.title === "string" ? rec.title.trim().slice(0, 100) : "";
     if (!name) continue;
     const address = typeof rec.address === "string" ? rec.address.trim().slice(0, 160) : "";
-    const lat = rec.gps_coordinates?.latitude;
-    const lng = rec.gps_coordinates?.longitude;
+    const lat = typeof rec.gps_coordinates?.latitude === "number" ? rec.gps_coordinates.latitude : null;
+    const lng = typeof rec.gps_coordinates?.longitude === "number" ? rec.gps_coordinates.longitude : null;
+    const rating = typeof rec.rating === "number" ? rec.rating : null;
+    const reviews = typeof rec.reviews === "number" ? rec.reviews : null;
+    const website = typeof rec.website === "string" && rec.website.startsWith("https://") ? rec.website : "";
+    const thumb = typeof rec.thumbnail === "string" && rec.thumbnail.startsWith("https://") ? rec.thumbnail : "";
+    const dataId = typeof rec.data_id === "string" ? rec.data_id.trim() : "";
+
     const mapsQuery =
-      typeof lat === "number" && typeof lng === "number"
+      lat !== null && lng !== null
         ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${lat},${lng}`)}`
         : `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${name} ${address}`)}`;
 
-    places.push({
+    // Favor high rating with real review volume (prevents 5.0★ with 1 review beating 4.8★ with 800 reviews)
+    const r = rating ?? 0;
+    const rev = reviews ?? 0;
+    const score = r * 10 + Math.min(400, rev) / 80;
+
+    candidates.push({
       name,
-      type: typeof rec.type === "string" ? rec.type.trim().slice(0, 60) : "Health care",
+      type: typeof rec.type === "string" ? rec.type.trim().slice(0, 60) : "Clinic",
       address,
-      rating: typeof rec.rating === "number" ? rec.rating : null,
-      reviews: typeof rec.reviews === "number" ? rec.reviews : null,
+      rating,
+      reviews,
       openState: typeof rec.open_state === "string" ? rec.open_state.trim().slice(0, 48) : "",
       phone: typeof rec.phone === "string" ? rec.phone.trim().slice(0, 32) : "",
+      website,
+      latitude: lat,
+      longitude: lng,
       directionsUrl: mapsQuery,
+      thumbnailUrl: thumb,
+      photos: thumb ? [thumb] : [],
+      dataId,
+      score,
     });
-    if (places.length >= 6) break;
   }
 
+  // Strictly keep BEST top-rated clinics only (prefer >= 4.0★, top 3 max)
+  const highRated = candidates.filter((c) => (c.rating ?? 0) >= 4.0);
+  const ranked = (highRated.length > 0 ? highRated : candidates)
+    .sort((a, b) => b.score - a.score)
+    .slice(0, 3);
+
+  // Enrich top 3 clinics with real photos from Google Maps Photos API in parallel
+  const enriched = await Promise.all(
+    ranked.map(async (c) => {
+      const apiPhotos = c.dataId
+        ? await fetchPlacePhotos(c.dataId, env, quotaCtx).catch(() => [])
+        : [];
+      const mergedPhotos = Array.from(
+        new Set([...apiPhotos, ...(c.thumbnailUrl ? [c.thumbnailUrl] : [])]),
+      ).slice(0, 3);
+      return {
+        name: c.name,
+        type: c.type,
+        address: c.address,
+        rating: c.rating,
+        reviews: c.reviews,
+        openState: c.openState,
+        phone: c.phone,
+        website: c.website,
+        latitude: c.latitude,
+        longitude: c.longitude,
+        directionsUrl: c.directionsUrl,
+        thumbnailUrl: mergedPhotos[0] ?? "",
+        photos: mergedPhotos,
+      };
+    }),
+  );
+
   return {
-    places,
-    locationLabel: safeArea || "Nearby",
+    places: enriched,
+    locationLabel: safeArea,
     cacheHit: outcome.cacheHit,
     quotaMeta: outcome.quotaMeta,
     failedUpstream: false,
@@ -386,15 +432,16 @@ export async function fetchVisualGuides(
     };
   }
 
+  const siteFilter = "(site:who.int OR site:cdc.gov OR site:nhs.uk OR site:medlineplus.gov OR site:mayoclinic.org OR site:dermnetnz.org OR site:clevelandclinic.org)";
   const outcome = await serpCachedFetch(
     "visual-guides",
     {
       engine: "google_images",
-      q: `${cleanTopic} medical diagram illustration ${IMG_SITE_QUERY}`,
+      q: `${cleanTopic} medical diagram illustration ${siteFilter}`,
       safe: "active",
       ijn: "0",
     },
-    60 * 60 * 24, // 24h edge cache
+    60 * 60 * 24,
     env,
     quotaCtx,
   );

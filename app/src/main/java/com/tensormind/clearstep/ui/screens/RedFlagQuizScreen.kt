@@ -103,6 +103,7 @@ import com.tensormind.clearstep.core.model.SourceRef
 import com.tensormind.clearstep.core.model.StageTrace
 import com.tensormind.clearstep.core.model.VisualGuideImage
 import com.tensormind.clearstep.ui.components.GradientActionButton
+import com.tensormind.clearstep.ui.components.MedicalAiBadgeCard
 import com.tensormind.clearstep.ui.components.NearbyCareCard
 import com.tensormind.clearstep.ui.components.SubpageTopBar
 import com.tensormind.clearstep.ui.components.VisualGuidesCard
@@ -990,6 +991,9 @@ private fun QuizResultView(
             }
 
             // 3. Clean, readable AI Differential Match section
+            if (analysisResult != null) {
+                MedicalAiBadgeCard(sourcesCount = analysisResult.sources.size)
+            }
             QuizAiAnalysisSection(
                 answeredCount = answeredCount,
                 totalQuestions = category.questions.size,
@@ -1095,7 +1099,7 @@ private fun QuizResultView(
 
             // 5b. Live Nearby Care & Vetted Visual References (SerpApi via Worker with quota)
             NearbyCareCard(
-                defaultQuery = if (effectiveTier >= 2) "hospital emergency clinic" else "clinic pharmacy",
+                defaultQuery = if (effectiveTier >= 2) "hospital emergency clinic" else "clinic hospital",
                 places = nearbyPlaces,
                 locationLabel = nearbyLocationLabel,
                 loading = nearbyLoading,

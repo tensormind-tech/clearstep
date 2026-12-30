@@ -5,7 +5,7 @@ import {
   SourceRef,
 } from "../types";
 import { CorpusFilterOptions, searchLocalCorpus } from "./bm25";
-import { fetchTrustedMedicalWeb, resolveBrandToGeneric } from "./serpapi";
+import { resolveBrandToGeneric } from "./serpapi";
 import { SerpQuotaContext } from "./serpapiQuota";
 
 const FETCH_TIMEOUT_MS = 5000;
@@ -166,7 +166,7 @@ export async function fetchMedlinePlus(
     }
 
     // Require title match on MedlinePlus so tangential symptom lists (e.g. Lyme/Cat Scratch/HIV) never pollute results.
-    if (titleHits.length > 0) return titleHits.slice(0, 2);
+    if (titleHits.length > 0) return titleHits.slice(0, 3);
   }
   return [];
 }
@@ -704,15 +704,8 @@ export async function retrieveEvidenceBundle(
     },
   ];
 
-  if (serpCtx && env.SERPAPI_API_KEY) {
-    tasks.push({
-      name: "Trusted Web (SerpApi)",
-      promise: fetchTrustedMedicalWeb(focusedQuery, lang, env, serpCtx)
-        .then((res) => { rawSources.push(...res); })
-        .catch(() => { unavailableSources.push("Trusted Web"); }),
-    });
-  }
-
+  // Report & Quiz overviews rely strictly on Groq + real open-source medical APIs (NLM, PubMed, EuropePMC, HHS, RxNorm, openFDA).
+  // SerpApi is reserved for regional brand->generic lookup (only if RxNorm misses), Maps/Photos, and visual diagrams.
   if (medNames.length > 0) {
     const primaryMed = medNames[0];
     tasks.push({

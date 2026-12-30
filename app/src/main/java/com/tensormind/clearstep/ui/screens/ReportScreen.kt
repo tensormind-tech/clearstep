@@ -55,6 +55,11 @@ import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.VerifiedUser
 import androidx.compose.material.icons.rounded.Warning
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -66,6 +71,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -93,6 +99,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.DialogProperties
 import com.tensormind.clearstep.R
 import com.tensormind.clearstep.core.i18n.UiStrings
 import com.tensormind.clearstep.core.model.CareTier
@@ -104,8 +111,10 @@ import com.tensormind.clearstep.core.model.TriageResponse
 import com.tensormind.clearstep.core.model.VisualGuideImage
 import com.tensormind.clearstep.core.qr.QrCodeGenerator
 import com.tensormind.clearstep.ui.components.GradientActionButton
+import com.tensormind.clearstep.ui.components.MedicalAiBadgeCard
 import com.tensormind.clearstep.ui.components.NearbyCareCard
 import com.tensormind.clearstep.ui.components.SubpageTopBar
+import com.tensormind.clearstep.ui.components.VerifiedSourcesCard
 import com.tensormind.clearstep.ui.components.VisualGuidesCard
 import com.tensormind.clearstep.ui.theme.ClearStepColors
 
@@ -145,15 +154,26 @@ fun ReportScreen(
     var showQrSheet by remember { mutableStateOf(false) }
     var showWhyBody by remember { mutableStateOf(false) }
     var showDetails by remember { mutableStateOf(false) }
+    var showExitNotice by remember { mutableStateOf(false) }
+    var exitNoticeChecked by remember { mutableStateOf(false) }
+    var pendingExitAction by remember { mutableStateOf<String?>(null) } // "back" | "quick_exit"
     var animateIn by remember { mutableStateOf(false) }
     var followupInput by remember { mutableStateOf("") }
     val checkedSteps = remember(report.requestId) { mutableStateMapOf<Int, Boolean>() }
+
+    val requestExit: (String) -> Unit = { action ->
+        exitNoticeChecked = false
+        pendingExitAction = action
+        showExitNotice = true
+    }
 
     LaunchedEffect(report.requestId) {
         animateIn = true
     }
 
-    BackHandler(onBack = onBack)
+    BackHandler(enabled = !showExitNotice) {
+        requestExit("back")
+    }
 
     val qrPayload = remember(query, report) { QrCodeGenerator.buildDoctorPrepPayload(query, report) }
     val qrBitmap: Bitmap? = remember(qrPayload) { QrCodeGenerator.generateBitmap(qrPayload, 560) }
@@ -220,8 +240,8 @@ fun ReportScreen(
         SubpageTopBar(
             title = "Your Care Guide",
             quickExitLabel = strings.quickExit,
-            onBack = onBack,
-            onQuickExit = onQuickExit,
+            onBack = { requestExit("back") },
+            onQuickExit = { requestExit("quick_exit") },
             trailingAction = {
                 IconButton(onClick = onSpeakSummary) {
                     Icon(
@@ -465,7 +485,10 @@ fun ReportScreen(
                 }
             }
 
-            // 3. Safety Alerts (always visible upfront)
+            // 3. Groq AI + Open-Source Medical APIs transparency pill (no Google AI Overview)
+            MedicalAiBadgeCard(sourcesCount = report.sources.size)
+
+            // 3b. Safety Alerts (always visible upfront)
             if (report.safetyAlerts.isNotEmpty()) {
                 Surface(
                     shape = RoundedCornerShape(18.dp),
@@ -755,12 +778,18 @@ fun ReportScreen(
                 }
             }
 
-            // 8b. Live Nearby Care (clinics/hospitals/pharmacies via SerpApi proxy with quota)
+            // 8b. Live Verified Sources (WHO/CDC/NHS/Mayo/MedlinePlus/PubMed — clickable!)
+            VerifiedSourcesCard(
+                sources = report.sources,
+                onOpenUrl = onOpenUrl
+            )
+
+            // 8c. Top-rated clinics & Google Maps Photos (only loads after user enters a city)
             NearbyCareCard(
                 defaultQuery = when (report.tier) {
                     CareTier.URGENT, CareTier.URGENT_CRISIS -> "hospital emergency clinic"
-                    CareTier.LOW_COST_CLINIC -> "clinic health center pharmacy"
-                    CareTier.HOME -> "pharmacy clinic"
+                    CareTier.LOW_COST_CLINIC -> "clinic hospital"
+                    CareTier.HOME -> "clinic pharmacy"
                 },
                 places = nearbyPlaces,
                 locationLabel = nearbyLocationLabel,
@@ -772,7 +801,7 @@ fun ReportScreen(
                 onOpenUrl = onOpenUrl
             )
 
-            // 8c. Optional Educational Visual Reference Diagrams (WHO/CDC/NHS/Wikimedia/DermNet)
+            // 8d. Optional Educational Visual Reference Diagrams (WHO/CDC/NHS/DermNet)
             VisualGuidesCard(
                 topic = report.possibleExplanations.firstOrNull()?.condition?.takeIf { it.isNotBlank() }
                     ?: report.headline.take(48),
@@ -1236,6 +1265,170 @@ fun ReportScreen(
                 }
             }
         }
+    }
+
+    // Mandatory Serious Prototype Notice before leaving Report to Home or exiting app
+    if (showExitNotice) {
+        AlertDialog(
+            onDismissRequest = { /* Mandatory checkbox confirmation — cannot dismiss outside/back */ },
+            properties = DialogProperties(
+                dismissOnBackPress = false,
+                dismissOnClickOutside = false
+            ),
+            containerColor = ClearStepColors.Surface,
+            shape = RoundedCornerShape(24.dp),
+            icon = {
+                Box(
+                    modifier = Modifier
+                        .size(60.dp)
+                        .clip(CircleShape)
+                        .background(ClearStepColors.Tier3Bg)
+                        .padding(3.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = ClearStepColors.Tier3Bg,
+                        border = BorderStroke(1.5.dp, ClearStepColors.Tier3Border),
+                        modifier = Modifier.fillMaxSize()
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                Icons.Rounded.Warning,
+                                contentDescription = "Serious warning",
+                                tint = ClearStepColors.Tier3Fg,
+                                modifier = Modifier.size(30.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            title = {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(999.dp),
+                        color = ClearStepColors.Tier3Bg,
+                        border = BorderStroke(1.dp, ClearStepColors.Tier3Border)
+                    ) {
+                        Text(
+                            text = "IMPORTANT WARNING",
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = ClearStepColors.Tier3Fg,
+                            letterSpacing = 0.8.sp,
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 3.dp)
+                        )
+                    }
+                    Text(
+                        text = "Not Real Medical Advice",
+                        fontSize = 19.5.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = ClearStepColors.Ink,
+                        textAlign = TextAlign.Center
+                    )
+                }
+            },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = ClearStepColors.Tier3Bg,
+                        border = BorderStroke(1.dp, ClearStepColors.Tier3Border),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                Icons.Rounded.Shield,
+                                contentDescription = null,
+                                tint = ClearStepColors.Tier3Fg,
+                                modifier = Modifier.padding(top = 1.dp).size(16.dp)
+                            )
+                            Text(
+                                text = "Do not use this prototype to diagnose, treat, or delay seeing a qualified doctor or emergency services.",
+                                fontSize = 12.6.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ClearStepColors.Tier3Fg,
+                                lineHeight = 17.5.sp
+                            )
+                        }
+                    }
+
+                    Surface(
+                        onClick = { exitNoticeChecked = !exitNoticeChecked },
+                        shape = RoundedCornerShape(14.dp),
+                        color = if (exitNoticeChecked) ClearStepColors.SurfaceSubtle else ClearStepColors.Canvas,
+                        border = BorderStroke(
+                            1.5.dp,
+                            if (exitNoticeChecked) ClearStepColors.Ink else ClearStepColors.Tier3Border
+                        )
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.Top,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Checkbox(
+                                checked = exitNoticeChecked,
+                                onCheckedChange = { exitNoticeChecked = it },
+                                colors = CheckboxDefaults.colors(
+                                    checkedColor = ClearStepColors.Tier3Fg,
+                                    uncheckedColor = ClearStepColors.Tier3Fg
+                                )
+                            )
+                            Text(
+                                text = "I understand and agree that ClearStep is an educational hackathon prototype — not a real medical tool — and I will not rely on its advice for medical decisions.",
+                                fontSize = 12.8.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ClearStepColors.Ink,
+                                lineHeight = 18.sp,
+                                modifier = Modifier.padding(top = 6.dp, end = 6.dp)
+                            )
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val action = pendingExitAction
+                        showExitNotice = false
+                        exitNoticeChecked = false
+                        pendingExitAction = null
+                        if (action == "quick_exit") onQuickExit() else onBack()
+                    },
+                    enabled = exitNoticeChecked,
+                    shape = RoundedCornerShape(999.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = ClearStepColors.Tier3Fg,
+                        contentColor = Color.White,
+                        disabledContainerColor = ClearStepColors.BorderStrong,
+                        disabledContentColor = ClearStepColors.Muted
+                    )
+                ) {
+                    Text("I Understand & Exit", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showExitNotice = false
+                        exitNoticeChecked = false
+                        pendingExitAction = null
+                    }
+                ) {
+                    Text("Stay on Report", color = ClearStepColors.Body, fontWeight = FontWeight.SemiBold)
+                }
+            }
+        )
     }
 
     // Verification Audit Trace Sheet

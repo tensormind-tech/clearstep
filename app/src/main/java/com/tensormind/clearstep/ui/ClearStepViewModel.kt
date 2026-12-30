@@ -7,6 +7,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.tensormind.clearstep.core.history.HistoryEntry
 import com.tensormind.clearstep.core.history.LocalStorageRepository
+import com.tensormind.clearstep.core.model.AppStatusResponse
 import com.tensormind.clearstep.core.model.ChatTurn
 import com.tensormind.clearstep.core.model.ContextFlag
 import com.tensormind.clearstep.core.model.FollowupChatRequest
@@ -108,6 +109,10 @@ data class ClearStepUiState(
     val visualLoading: Boolean = false,
     val visualError: String? = null,
     val serpapiMeta: SerpApiMeta? = null,
+    // Remote Config app status overlay (active | maintenance | temporarily_down | error_404)
+    val appStatus: AppStatusResponse? = null,
+    val appStatusChecking: Boolean = false,
+    val statusOfflineBypass: Boolean = false,
     val offlineTab: Int = 0, // 0 = SOS First-Aid, 1 = Health Guides
     val offlineSearch: String = "",
     val sosSeverityFilter: String = "All",
@@ -147,9 +152,55 @@ class ClearStepViewModel(application: Application) : AndroidViewModel(applicatio
         _state.update { s ->
             s.copy(screen = if (s.termsAccepted) AppScreen.ENTRY else AppScreen.CONSENT)
         }
+        checkAppStatus(forceRefresh = false)
         if (_state.value.userProfile.countryCode.isBlank()) {
             detectRegionFromIp()
         }
+    }
+
+    fun checkAppStatus(forceRefresh: Boolean = false) {
+        if (_state.value.appStatusChecking) return
+        if (!checkNetwork(getApplication()) || !apiClient.isConfigured) {
+            if (forceRefresh) {
+                showMessage("You're offline — connect to re-check service status.")
+            }
+            return
+        }
+        _state.update { it.copy(appStatusChecking = true) }
+        viewModelScope.launch {
+            apiClient.fetchAppStatus(forceRefresh)
+                .onSuccess { status ->
+                    _state.update { s ->
+                        s.copy(
+                            appStatus = status,
+                            appStatusChecking = false,
+                            statusOfflineBypass = if (!status.isBlocking) false else s.statusOfflineBypass
+                        )
+                    }
+                    if (forceRefresh && status.isBlocking) {
+                        showMessage("Still ${status.title.ifBlank { "unavailable" }} — please check again shortly.")
+                    }
+                }
+                .onFailure {
+                    _state.update { it.copy(appStatusChecking = false) }
+                    if (forceRefresh) showMessage("Could not reach status server right now.")
+                }
+        }
+    }
+
+    fun openOfflineFromStatus() {
+        _state.update {
+            it.copy(
+                statusOfflineBypass = true,
+                offlineTab = 0,
+                selectedSosGuide = null,
+                screen = AppScreen.OFFLINE
+            )
+        }
+    }
+
+    fun returnToStatusOverlayIfBlocking() {
+        _state.update { it.copy(statusOfflineBypass = false) }
     }
 
     fun acceptTermsAndContinue() {
@@ -685,12 +736,22 @@ class ClearStepViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                     return@launch
                 }.onFailure { err ->
-                    // Never fabricate a misleading offline medical report when the user is online and the API failed
+                    // Never fabricate a misleading offline medical report when online; show a calm human message
+                    val msg = err.message.orEmpty()
+                    val friendly = when {
+                        msg.contains("429") -> "Please wait a moment before starting another check."
+                        msg.contains("timeout", ignoreCase = true) || msg.contains("SocketTimeout", ignoreCase = true) ->
+                            "Connection timed out — please try again in a moment."
+                        msg.contains("Unable to resolve", ignoreCase = true) || msg.contains("UnknownHost", ignoreCase = true) ->
+                            "Internet connection looks unstable. Offline guides and SOS are still available."
+                        else ->
+                            "Live AI is temporarily busy. Please tap again to retry, or open Offline Guides."
+                    }
                     _state.update {
                         it.copy(
                             screen = AppScreen.HOME,
                             checkingFollowups = emptyList(),
-                            snackMessage = "Live AI temporarily unavailable (${err.message?.take(42) ?: "timeout"}). Please tap again to retry."
+                            snackMessage = friendly
                         )
                     }
                     return@launch
@@ -848,17 +909,22 @@ class ClearStepViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun findNearbyCare(query: String, area: String) {
         if (_state.value.nearbyLoading) return
+        val cleanArea = area.trim()
+        if (cleanArea.length < 2) {
+            _state.update { it.copy(nearbyError = "Please enter your city first to see the top-rated clinics and photos.") }
+            return
+        }
         refreshConnectivity()
         if (!_state.value.isOnline) {
-            _state.update { it.copy(nearbyError = "Connect to the internet to search nearby clinics and pharmacies.") }
+            _state.update { it.copy(nearbyError = "Connect to the internet to search top-rated clinics and Google Maps photos.") }
             return
         }
         _state.update { it.copy(nearbyLoading = true, nearbyError = null) }
         viewModelScope.launch {
             apiClient.findNearbyCare(
                 NearbyCareRequest(
-                    query = query.ifBlank { "clinic pharmacy" }.take(60),
-                    area = area.trim().takeIf { it.isNotBlank() }
+                    query = query.ifBlank { "clinic hospital" }.take(60),
+                    area = cleanArea
                 )
             ).onSuccess { res ->
                 _state.update {
@@ -875,10 +941,16 @@ class ClearStepViewModel(application: Application) : AndroidViewModel(applicatio
                     )
                 }
             }.onFailure { err ->
+                val raw = err.message.orEmpty()
+                val friendly = when {
+                    raw.contains("400") -> "Please enter your city name to load top-rated clinics and photos."
+                    raw.contains("timeout", ignoreCase = true) -> "Search timed out — please retry in a moment."
+                    else -> "Could not load nearby clinics right now. Please check your connection and retry."
+                }
                 _state.update {
                     it.copy(
                         nearbyLoading = false,
-                        nearbyError = "Could not load nearby care (${err.message?.take(48) ?: "network error"})."
+                        nearbyError = friendly
                     )
                 }
             }
@@ -910,10 +982,15 @@ class ClearStepViewModel(application: Application) : AndroidViewModel(applicatio
                         )
                     }
                 }.onFailure { err ->
+                    val raw = err.message.orEmpty()
+                    val friendly = when {
+                        raw.contains("timeout", ignoreCase = true) -> "Loading timed out — please retry in a moment."
+                        else -> "Could not load reference diagrams right now. Please retry shortly."
+                    }
                     _state.update {
                         it.copy(
                             visualLoading = false,
-                            visualError = "Could not load diagrams (${err.message?.take(48) ?: "network error"})."
+                            visualError = friendly
                         )
                     }
                 }
@@ -992,11 +1069,16 @@ class ClearStepViewModel(application: Application) : AndroidViewModel(applicatio
                     }
                 }
                 .onFailure { err ->
+                    val raw = err.message.orEmpty()
+                    val friendly = when {
+                        raw.contains("timeout", ignoreCase = true) -> "Live analysis timed out — your offline safety guidance is still shown below."
+                        else -> "Live AI is briefly busy — your offline safety guidance is still shown below."
+                    }
                     _state.update {
                         it.copy(
                             quizAnalysisLoading = false,
                             quizAnalysis = null,
-                            quizAnalysisError = "Could not complete live AI & medical database lookup (${err.message?.take(48) ?: "timeout"})."
+                            quizAnalysisError = friendly
                         )
                     }
                 }

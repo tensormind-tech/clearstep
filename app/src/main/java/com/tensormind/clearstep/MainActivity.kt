@@ -41,10 +41,13 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
 import com.tensormind.clearstep.core.i18n.ClearStepStrings
 import com.tensormind.clearstep.core.model.TriageResponse
 import com.tensormind.clearstep.ui.AppScreen
 import com.tensormind.clearstep.ui.ClearStepViewModel
+import com.tensormind.clearstep.ui.screens.AppStatusScreen
 import com.tensormind.clearstep.ui.screens.CheckingScreen
 import com.tensormind.clearstep.ui.screens.ConsentGateScreen
 import com.tensormind.clearstep.ui.screens.EntryScreen
@@ -93,22 +96,35 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 }
             }
 
+            var isForeground by remember { mutableStateOf(true) }
+
             DisposableEffect(lifecycleOwner) {
                 val observer = LifecycleEventObserver { _, event ->
                     when (event) {
                         Lifecycle.Event.ON_STOP -> {
+                            isForeground = false
                             val now = SystemClock.elapsedRealtime()
                             vm.reportSectionDwell(trackedScreen, now - screenEnteredAtMs)
                             screenEnteredAtMs = now
                         }
                         Lifecycle.Event.ON_START -> {
+                            isForeground = true
                             screenEnteredAtMs = SystemClock.elapsedRealtime()
+                            vm.checkAppStatus(forceRefresh = false)
                         }
                         else -> Unit
                     }
                 }
                 lifecycleOwner.lifecycle.addObserver(observer)
                 onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            // Live Remote Config check every 4s while app is in foreground (stops when backgrounded)
+            LaunchedEffect(isForeground) {
+                while (isForeground && isActive) {
+                    delay(4_000L)
+                    if (isForeground) vm.checkAppStatus(forceRefresh = false)
+                }
             }
 
             // Enforce FLAG_SECURE whenever privacy shield is ON
@@ -197,7 +213,22 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         snackbarHost = { SnackbarHost(snackbarHostState) }
                     ) { _ ->
                         Box(modifier = Modifier.fillMaxSize()) {
-                            when (state.screen) {
+                            val remoteStatus = state.appStatus
+                            if (remoteStatus != null &&
+                                remoteStatus.isBlocking &&
+                                !(state.statusOfflineBypass && state.screen == AppScreen.OFFLINE)
+                            ) {
+                                AppStatusScreen(
+                                    status = remoteStatus,
+                                    checking = state.appStatusChecking,
+                                    emergencyNumber = state.userProfile.emergencyNumber.ifBlank { "112" },
+                                    altEmergencyNumber = state.userProfile.altEmergencyNumber.ifBlank { "911" },
+                                    countryLabel = state.userProfile.countryName.ifBlank { "Local" },
+                                    onRetry = { vm.checkAppStatus(forceRefresh = true) },
+                                    onOpenOfflineGuides = vm::openOfflineFromStatus,
+                                    onDialNumber = onDialNumber
+                                )
+                            } else when (state.screen) {
                                 AppScreen.SPLASH -> SplashScreen(
                                     onFinished = vm::finishSplash
                                 )
@@ -400,6 +431,8 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     onBack = {
                                         if (state.selectedSosGuide != null) {
                                             vm.selectSosGuide(null)
+                                        } else if (state.statusOfflineBypass && state.appStatus?.isBlocking == true) {
+                                            vm.returnToStatusOverlayIfBlocking()
                                         } else {
                                             vm.navigate(AppScreen.HOME)
                                         }

@@ -20,7 +20,7 @@ export default defineConfig({
 		},
 		env: {
 			GROQ_FAST_MODEL: bindings.text("openai/gpt-oss-20b"),
-			GROQ_SYNTH_MODEL: bindings.text("openai/gpt-oss-20b"),
+			GROQ_SYNTH_MODEL: bindings.text("openai/gpt-oss-120b"),
 			NCBI_TOOL: bindings.text("clearstep"),
 			NCBI_EMAIL: bindings.text("contact@clearstep.example"),
 			FIREBASE_PROJECT_ID: bindings.text("medintelli-team"),

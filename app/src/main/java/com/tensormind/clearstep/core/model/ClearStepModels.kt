@@ -411,13 +411,18 @@ data class SerpApiMeta(
 @Serializable
 data class NearbyPlace(
     val name: String = "",
-    val type: String = "Health care",
+    val type: String = "Clinic",
     val address: String = "",
     val rating: Double? = null,
     val reviews: Int? = null,
     val openState: String = "",
     val phone: String = "",
-    val directionsUrl: String = ""
+    val website: String = "",
+    val latitude: Double? = null,
+    val longitude: Double? = null,
+    val directionsUrl: String = "",
+    val thumbnailUrl: String = "",
+    val photos: List<String> = emptyList()
 )
 
 @Serializable
@@ -462,3 +467,17 @@ data class VisualGuidesResponse(
     val serpapiMeta: SerpApiMeta? = null,
     val attribution: String = "Educational reference diagrams — NOT a diagnosis."
 )
+
+@Serializable
+data class AppStatusResponse(
+    val ok: Boolean = true,
+    val mode: String = "active", // "active" | "maintenance" | "temporarily_down" | "error_404"
+    val title: String = "",
+    val message: String = "",
+    val eta: String = "",
+    val allowOfflineGuides: Boolean = true,
+    val checkedAt: String = ""
+) {
+    val isBlocking: Boolean
+        get() = mode == "maintenance" || mode == "temporarily_down" || mode == "error_404"
+}

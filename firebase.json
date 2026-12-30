@@ -4,5 +4,8 @@
   },
   "database": {
     "rules": "database.rules.json"
+  },
+  "remoteconfig": {
+    "template": "remote_config.json"
   }
 }

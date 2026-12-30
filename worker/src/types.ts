@@ -28,9 +28,10 @@ export interface Env {
 export interface SerpQuotaMeta {
   configured: boolean;
   allowed: boolean;
-  reason: "ok" | "cooldown" | "monthly_limit" | "not_configured" | "cache_hit";
+  reason: "ok" | "cooldown" | "monthly_limit" | "not_configured" | "cache_hit" | "loop_guard";
   usedLive: boolean;
   cacheHit: boolean;
+  exempt?: boolean;
   monthKey: string;
   monthUsed: number;
   monthLimit: number;

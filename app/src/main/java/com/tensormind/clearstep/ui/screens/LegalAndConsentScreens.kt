@@ -312,7 +312,7 @@ fun LegalScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Effective Date: December 30, 2026 · Version 1.0",
+                text = "Effective Date: December 30, 2026 · Version 2.0 · Hackathon Prototype Draft",
                 fontSize = 11.5.sp,
                 color = ClearStepColors.Muted,
                 fontWeight = FontWeight.Medium
@@ -320,53 +320,105 @@ fun LegalScreen(
 
             if (activeTab == 0) {
                 LegalBlock(
-                    title = "1. Educational Purpose Only",
-                    body = "ClearStep provides general health-access information, cost-aware next steps, and links to trusted public health sources. It is NOT a licensed healthcare provider, medical device, diagnosis tool, or prescription service."
+                    title = "1. Acceptance, Eligibility & Age",
+                    body = "By using ClearStep, you agree to these Terms of Use and the Privacy Policy. ClearStep is intended for users aged 13 and older. Any health lookup involving a child or minor under 18 must be performed and supervised by a parent or legal guardian, who remains solely responsible for seeking pediatric care. If you do not agree, do not use the app."
                 )
                 LegalBlock(
-                    title = "2. Emergency Care Disclaimer",
-                    body = "If you believe you or someone else may be facing a medical or mental health emergency (such as crushing chest pain, stroke signs, severe breathing trouble, heavy bleeding, poisoning, or thoughts of self-harm), contact your local emergency services immediately. Free confidential crisis directory: findahelpline.com."
+                    title = "2. Educational Hackathon Prototype — Not Medical Advice",
+                    body = "ClearStep is an educational software prototype created for healthcare-access exploration and hackathon demonstration. It is NOT a licensed physician, nurse, pharmacist, hospital, telehealth provider, or regulated medical device (SaMD), and using it does NOT create a doctor-patient relationship."
                 )
                 LegalBlock(
-                    title = "3. No Medication Dosing",
-                    body = "Generic ingredient lookups (via RxNorm & openFDA) help you discuss lower-cost options and duplicate ingredients with a licensed pharmacist or doctor. ClearStep never prescribes medications or dosages — never stop or change prescribed medicine without professional advice."
+                    title = "3. No Diagnosis, Prescribing, or Dosing",
+                    body = "Care levels (Home Care, Visit a Clinic, Urgent), urgency gauges, possible reasons, and quiz match percentages are heuristic educational cues designed solely to help you prepare questions for a licensed clinician. They are NOT confirmed medical diagnoses, medical clearance, prescriptions, or dosing instructions. Never start, stop, delay, or alter prescribed treatment based on ClearStep."
                 )
                 LegalBlock(
-                    title = "4. Public Sources & Attribution",
-                    body = "This product uses publicly available data from the U.S. National Library of Medicine (NLM), National Institutes of Health, Department of Health and Human Services; NLM is not responsible for the product and does not endorse or recommend this or any other product. Also cites openFDA public-domain labeling and WHO & World Bank (2025) resources."
+                    title = "4. Emergency & Mental Health Crisis Disclaimer",
+                    body = "If you or someone else may be experiencing a medical or mental health emergency — including chest pain or pressure, trouble breathing, stroke signs (face drooping, arm weakness, slurred speech), severe bleeding, loss of consciousness, poisoning, severe allergic reaction, high fever in an infant, or thoughts of self-harm — stop using this app and call your local emergency number (e.g., 112 / 911) immediately. Free confidential global crisis directory: findahelpline.com."
                 )
                 LegalBlock(
-                    title = "5. Acceptable Use",
-                    body = "Use ClearStep responsibly for personal or family educational access. Do not attempt to abuse upstream public APIs, bypass safety checks, or rely on ClearStep as a replacement for professional clinical judgment."
+                    title = "5. AI Limitations, Errors & Hallucination Risk",
+                    body = "Online summaries use large language models (Groq) grounded in public medical APIs. AI systems can still produce inaccurate, incomplete, outdated, biased, or illogical statements — and may miss atypical or life-threatening presentations that bypass automated safety rules. Always verify health information independently with a qualified healthcare professional."
+                )
+                LegalBlock(
+                    title = "6. Medicine & Regional Brand Lookup Disclaimer",
+                    body = "Medicine lookups (via RxNorm, openFDA, DailyMed, and optional web resolution for regional brand names) are for general educational reference only. Automated lookups may miss multi-ingredient combinations, regional formulation differences, allergies, pregnancy/pediatric contraindications, kidney/liver limits, or drug interactions. Always confirm exact active ingredients and safe dosing on the physical package and with a licensed pharmacist."
+                )
+                LegalBlock(
+                    title = "7. Clinic Directories, Maps, Photos & External Links",
+                    body = "Top-rated clinic listings, ratings, review counts, opening hours, phone numbers, directions, websites, and clinic photos come from third-party directory providers (Google Maps via SerpApi). ClearStep does not inspect, license, endorse, or verify any listed facility, clinician, rating, or current operating status. Always call ahead to confirm hours, cost, and emergency capability. External links are governed by those third parties' own terms and privacy policies."
+                )
+                LegalBlock(
+                    title = "8. Educational Visual Reference Diagrams",
+                    body = "Optional reference images fetched from public health and educational sources are shown strictly for general learning. Never attempt to self-diagnose rashes, burns, wounds, or other conditions by comparing photos online."
+                )
+                LegalBlock(
+                    title = "9. Offline Guides & Currency of Information",
+                    body = "Offline care guides and SOS first-aid checklists are static bundled summaries. Medical guidelines change over time, and ClearStep does not guarantee that offline or online summaries reflect the most recent clinical standard of care in your country."
+                )
+                LegalBlock(
+                    title = "10. Acceptable Use & Rate Limits",
+                    body = "You agree not to: (a) enter another person's sensitive personal identifiers without permission; (b) submit unlawful, abusive, or non-health spam content; (c) attempt to scrape, overload, reverse-engineer, spoof network headers, or bypass safety rules, cooldowns, or API quotas; or (d) deploy or represent ClearStep as a clinical diagnostic tool to real patients. ClearStep may throttle, suspend, or block abusive traffic at any time."
+                )
+                LegalBlock(
+                    title = "11. Public Sources & Attribution",
+                    body = "This product uses publicly available data from the U.S. National Library of Medicine (NLM), National Institutes of Health, Department of Health and Human Services (MedlinePlus, RxNorm, PubMed, DailyMed); NLM is not responsible for the product and does not endorse or recommend this or any other product. ClearStep also references openFDA public-domain labeling, HHS MyHealthfinder, EuropePMC, WHO & World Bank resources, and third-party educational sites linked directly in sources."
+                )
+                LegalBlock(
+                    title = "12. Disclaimer of Warranties (\"As Is\")",
+                    body = "TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, CLEARSTEP AND ITS CREATORS PROVIDE THE APP, BACKEND PROXY, AND ALL CONTENT \"AS IS\" AND \"AS AVAILABLE\", WITHOUT WARRANTIES OF ANY KIND — EXPRESS, IMPLIED, OR STATUTORY — INCLUDING ACCURACY, RELIABILITY, COMPLETENESS, CONTINUOUS AVAILABILITY, MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, OR NON-INFRINGEMENT."
+                )
+                LegalBlock(
+                    title = "13. Limitation of Liability & Assumption of Risk",
+                    body = "You acknowledge that relying on an educational prototype for health decisions carries risk. TO THE MAXIMUM EXTENT PERMITTED BY APPLICABLE LAW, CLEARSTEP AND ITS CONTRIBUTORS SHALL NOT BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING PERSONAL INJURY, DELAYED OR MISSED CARE, MEDICATION ERRORS, DATA LOSS, OR THIRD-PARTY SERVICE OUTAGES, ARISING FROM YOUR USE OF OR INABILITY TO USE THE APP. Some jurisdictions do not allow certain exclusions (such as liability for death, bodily injury caused by negligence, or mandatory statutory consumer rights); in those jurisdictions, liability is limited to the minimum extent permitted by law."
+                )
+                LegalBlock(
+                    title = "14. Updates, Discontinuation & Severability",
+                    body = "ClearStep may update these Terms, modify features, change API limits, or discontinue prototype endpoints at any time. Continued use after updates constitutes acceptance. If any provision is held unenforceable, the remaining provisions stay in full effect. These Terms remain subject to mandatory laws of your jurisdiction; formal review by a licensed healthcare attorney is recommended prior to any public commercial release."
                 )
             } else {
                 LegalBlock(
-                    title = "1. Zero Accounts & Minimal Telemetry",
-                    body = "ClearStep does not require an email address, phone number, password, or profile, and contains no advertising SDKs or third-party trackers. Our backend records minimal operational metadata strictly for reliability, security, and performance analytics. Symptom text, medicine names, and quiz answers are never saved in server databases or logs."
+                    title = "1. Zero Accounts & No Advertising SDKs",
+                    body = "ClearStep requires no account, email, phone number, password, or cloud profile, and contains zero advertising SDKs, ad identifiers, or behavioral cross-app tracking. This Privacy Policy explains how both local on-device data and minimal online operational data are handled."
                 )
                 LegalBlock(
-                    title = "2. On-Device History (Strictly Local)",
-                    body = "Your past health checks are saved ONLY inside ClearStep's private internal app folder on your own device so you can reopen reports anytime. Cloud backup is disabled (allowBackup=false). You can delete individual items, clear all history, or turn off \"Save History Locally\" inside the History screen."
+                    title = "2. Data You Provide & Transient Processing",
+                    body = "• Symptom text, medicine names, follow-up answers, and quiz answers: processed transiently over HTTPS only to check public medical registries and produce your response. They are NOT saved in backend databases or server logs.\n• Optional profile (age, gender, country): stored locally on your phone and sent only during active online checks so safety rules and medical results exclude biologically irrelevant or age-inappropriate suggestions."
                 )
                 LegalBlock(
-                    title = "3. Online Processing & Security",
-                    body = "When online and connected to the ClearStep Cloudflare Worker proxy, your question is sent over HTTPS strictly to check public medical registries (MedlinePlus, PubMed, RxNorm, openFDA) and generate a verified summary. Symptom text and medicine names are never stored in Worker databases or written to server logs. Operational security metadata is stored strictly in locked backend-only Firebase storage with client access disabled."
+                    title = "3. On-Device History (Strictly Local)",
+                    body = "Past health checks are stored ONLY inside ClearStep's private app storage on this device. Android cloud backup is disabled (allowBackup=false). You can delete individual items, wipe all history, or turn off \"Save History Locally\" inside the History screen anytime."
                 )
                 LegalBlock(
-                    title = "4. Shared-Device Safety Controls",
-                    body = "• Screen Privacy Shield (FLAG_SECURE) blocks screenshots and hides screens in the Android Recents switcher (toggleable in Offline Guides).\n• Quick Exit clears active in-memory session state, stops speech playback, and closes the app task immediately."
+                    title = "4. Service Providers & Third-Party Processing",
+                    body = "When online, ClearStep routes requests through its HTTPS Cloudflare Worker proxy to:\n• Cloudflare (edge routing, security headers, temporary key-free response caching).\n• Groq (transient LLM inference for intake, summarization, and quality checks).\n• Public medical APIs (U.S. NLM MedlinePlus/RxNorm/PubMed, DailyMed, HHS MyHealthfinder, EuropePMC, openFDA).\n• SerpApi (strictly when you use city-based clinic search/photos, visual reference diagrams, or fallback regional brand-ingredient lookup).\n• Google Firebase (locked backend-only storage for operational telemetry and API rate-limit state; zero direct client access).\nClearStep does NOT sell personal data to data brokers or advertisers."
                 )
                 LegalBlock(
-                    title = "5. Offline QR Privacy",
-                    body = "Doctor-Prep QR codes are generated 100% on-device using ZXing without uploading anything. QR payloads omit names, emails, and phone numbers — you choose if and when to show them to a clinician."
+                    title = "5. City Search & Location Privacy",
+                    body = "ClearStep requests NO device GPS or precise location permission. Top-rated clinic and photo searches run ONLY when you manually enter a city or area and tap Search. For emergency-number defaults (e.g., 112 vs 911), approximate country/region may be inferred server-side from the network edge without accessing device GPS."
                 )
                 LegalBlock(
-                    title = "6. Permissions Used",
-                    body = "• Internet & Network State: optional online registry checks.\n• Microphone (optional, only if you tap Speak): native Android speech-to-text.\n• Zero camera, location, contacts, or external storage permissions."
+                    title = "6. QR Codes, PDF Print, Sharing & Speech",
+                    body = "• Doctor-Prep QR codes are generated 100% on-device (ZXing) and omit names, emails, and phone numbers.\n• Share and Print PDF hand data to Android's system dialog only when you tap them.\n• Optional Voice input invokes native Android speech-to-text only while you speak; ClearStep never records background audio."
                 )
                 LegalBlock(
                     title = "7. Security, Fraud Prevention & Rate Limiting",
-                    body = "To protect service availability, prevent abuse/fraud, and enforce API rate limits, our backend records the request IP address (paired with a salted SHA-256 key and internal generated handle), basic device type (manufacturer, model, and OS version — never IMEI, serial number, phone number, or advertising ID), API route/status/latency, and approximate time spent per app section in locked backend-only storage. Symptom text, medicine names, and quiz answers are never persisted in these logs."
+                    body = "To protect service availability, prevent abuse/fraud, and enforce API rate limits, our backend records the request IP address (paired with a salted SHA-256 key and internal generated handle), basic device type (manufacturer, model, and OS version — never IMEI, serial number, phone number, or advertising ID), API route/status/latency, live lookup quota counters, and approximate time spent per app section in locked backend-only storage with client reads/writes disabled. Symptom text, medicine names, and quiz answers are never persisted in these logs."
+                )
+                LegalBlock(
+                    title = "8. Shared-Device Safety & Security Measures",
+                    body = "• Screen Privacy Shield (FLAG_SECURE) blocks screenshots and hides screens in the Android Recents switcher (toggleable in Offline Guides).\n• Quick Exit clears active in-memory session state, stops speech playback, and closes the task.\n• All network traffic uses HTTPS/TLS; zero secret API keys are stored inside the APK."
+                )
+                LegalBlock(
+                    title = "9. Retention, Deletion & Privacy Rights",
+                    body = "• On-device data: remove individual entries in History, clear app storage in Android Settings, or uninstall the app to erase all local data immediately.\n• Backend operational logs: retained only as long as reasonably needed for security, abuse investigation, reliability metrics, and monthly quota resets.\n• Depending on your region (e.g., GDPR/UK GDPR, India's DPDP Act, CCPA/CPRA), you may have rights to access, correct, delete, or object to processing of personal data, and to lodge a complaint with your local data protection authority. Because ClearStep stores no email, name, or account ID, note that identifying specific backend operational records may require the approximate request date/time and public network details."
+                )
+                LegalBlock(
+                    title = "10. Children's Privacy",
+                    body = "ClearStep is not directed to children under 13 and does not knowingly collect personal accounts or contact information from children. Parents or legal guardians must supervise any health lookup concerning a minor under 18 and consult a qualified pediatrician for medical care."
+                )
+                LegalBlock(
+                    title = "11. App Permissions & Policy Updates",
+                    body = "• Used: Internet, Network State, and optional Microphone (only when tapping Speak).\n• NOT requested: Camera, GPS/Precise Location, Contacts, SMS, Call Log, or External Storage.\nWe may update this Privacy Policy as the prototype evolves. Please review this page periodically. Note: this policy is an educational prototype document and should be reviewed by qualified legal counsel before any commercial or public clinical launch."
                 )
             }
 

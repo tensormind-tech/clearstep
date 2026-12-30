@@ -6,6 +6,7 @@ const DEFAULT_SALT_TAG = "clearstep-telemetry-v1";
 const OAUTH_SCOPE = [
   "https://www.googleapis.com/auth/datastore",
   "https://www.googleapis.com/auth/firebase.database",
+  "https://www.googleapis.com/auth/firebase.remoteconfig",
   "https://www.googleapis.com/auth/userinfo.email",
 ].join(" ");
 

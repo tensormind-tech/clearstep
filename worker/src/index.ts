@@ -2,13 +2,14 @@ import { detectRegionFromRequest } from "./clinical/region";
 import { runInputGuard } from "./clinical/inputGuard";
 import { evaluateSafetyRules } from "./rules";
 import { runMedicineCheck } from "./retrieval/connectors";
-import { fetchNearbyCare, fetchVisualGuides } from "./retrieval/serpapi";
+import { fetchNearbyTopClinics, fetchVisualGuides } from "./retrieval/serpapi";
 import { createSerpQuotaContext, getSerpQuotaStatus } from "./retrieval/serpapiQuota";
 import { FollowupChatSchema, handleFollowupChat } from "./pipeline/followup";
 import { runTriagePipeline, TriageRequestSchema } from "./pipeline/orchestrate";
 import { QuizAnalyzeRequestSchema, runQuizAnalysis } from "./pipeline/quizAnalyze";
 import { handleUrgentExplain, UrgentExplainSchema } from "./pipeline/urgentExplain";
 import { ALLOWED_LANDING_EVENTS, ALLOWED_SECTIONS, logApiEvent, logLandingEvent, logSectionDwell } from "./telemetry/firebase";
+import { fetchClearStepAppStatus } from "./telemetry/remoteConfig";
 import { Env } from "./types";
 import { z } from "zod";
 
@@ -27,22 +28,30 @@ const LandingTelemetrySchema = z.object({
 
 const NearbyCareSchema = z.object({
   query: z.string().trim().min(2).max(60).optional(),
-  area: z.string().trim().max(64).optional(),
+  area: z.string().trim().min(2).max(64),
 });
 
 const VisualGuidesSchema = z.object({
   topic: z.string().trim().min(2).max(64),
 });
 
-function formatCooldownMessage(reason: string, retryAfterSec: number): string {
+function formatCooldownMessage(
+  reason: string,
+  retryAfterSec: number,
+  monthLimit = 30,
+  burstLimit = 5,
+): string {
+  if (reason === "loop_guard") {
+    return "Too many live searches in a short period. Please wait a bit before trying again.";
+  }
   if (reason === "monthly_limit") {
-    return "Monthly live search limit (30/30) reached. Offline guides and standard medical databases still work.";
+    return `Monthly live search limit (${monthLimit}/${monthLimit}) reached. Offline guides and standard medical databases still work.`;
   }
   if (reason === "cooldown") {
     const h = Math.floor(retryAfterSec / 3600);
     const m = Math.max(1, Math.ceil((retryAfterSec % 3600) / 60));
     const wait = h > 0 ? `${h}h ${m}m` : `${m}m`;
-    return `5 searches used — cooling down for ${wait}. Standard medical sources still work.`;
+    return `${burstLimit} searches used — cooling down for ${wait}. Standard medical sources still work.`;
   }
   return "Live search temporarily unavailable.";
 }
@@ -96,6 +105,7 @@ export default {
     const requestId = `CS-${crypto.randomUUID().slice(0, 8).toUpperCase()}`;
     const start = Date.now();
     const edgeMeta = detectRegionFromRequest(request);
+    let activeSerpCtx: ReturnType<typeof createSerpQuotaContext> | null = null;
 
     const recordOnce = (status: number, meta?: Record<string, string | number | boolean | null | undefined>, countryCode = edgeMeta.countryCode, countryName = edgeMeta.countryName) => {
       const latencyMs = Date.now() - start;
@@ -131,6 +141,15 @@ export default {
         return jsonResponse({ ok: true, serpapiMeta });
       }
 
+      if (url.pathname === "/api/app-status" && request.method === "GET") {
+        const forceFresh = url.searchParams.get("refresh") === "1";
+        const statusPayload = await fetchClearStepAppStatus(env, forceFresh);
+        return new Response(JSON.stringify(statusPayload), {
+          status: 200,
+          headers: { ...SECURITY_HEADERS, "Cache-Control": "no-store" },
+        });
+      }
+
       if (url.pathname === "/api/nearby-care" && request.method === "POST") {
         const contentLen = Number(request.headers.get("content-length") ?? "0");
         if (contentLen > 2_048) {
@@ -140,19 +159,29 @@ export default {
         const body = await request.json().catch(() => ({}));
         const parsed = NearbyCareSchema.safeParse(body);
         if (!parsed.success) {
-          recordOnce(400, { reason: "invalid_payload" });
-          return jsonResponse({ error: "Invalid nearby care request" }, 400);
+          recordOnce(400, { reason: "missing_city" });
+          return jsonResponse(
+            {
+              ok: false,
+              error: "Please enter your city or area first to see the top-rated clinics and Google Maps photos.",
+            },
+            400,
+          );
         }
-        const cf = (request as Request & { cf?: { city?: string; region?: string; country?: string } }).cf;
-        const fallbackArea = [cf?.city, cf?.region, edgeMeta.countryName !== "Global" ? edgeMeta.countryName : ""].filter(Boolean).join(", ");
-        const areaHint = (parsed.data.area ?? "").trim() || fallbackArea;
+        const areaHint = parsed.data.area.trim();
         const serpCtx = createSerpQuotaContext(request, env);
-        const result = await fetchNearbyCare(parsed.data.query || "clinic pharmacy", areaHint, env, serpCtx);
+        activeSerpCtx = serpCtx;
+        const result = await fetchNearbyTopClinics(parsed.data.query || "clinic hospital", areaHint, env, serpCtx);
         if (!result.quotaMeta.allowed && !result.cacheHit) {
           recordOnce(429, { reason: result.quotaMeta.reason, monthUsed: result.quotaMeta.monthUsed, burstUsed: result.quotaMeta.burstUsed });
           return jsonResponse(
             {
-              error: formatCooldownMessage(result.quotaMeta.reason, result.quotaMeta.retryAfterSec),
+              error: formatCooldownMessage(
+                result.quotaMeta.reason,
+                result.quotaMeta.retryAfterSec,
+                result.quotaMeta.monthLimit,
+                result.quotaMeta.burstLimit,
+              ),
               reason: result.quotaMeta.reason,
               retryAfterSec: result.quotaMeta.retryAfterSec,
               serpapiMeta: result.quotaMeta,
@@ -183,12 +212,18 @@ export default {
           return jsonResponse({ error: "Invalid visual guide request" }, 400);
         }
         const serpCtx = createSerpQuotaContext(request, env);
+        activeSerpCtx = serpCtx;
         const result = await fetchVisualGuides(parsed.data.topic, env, serpCtx);
         if (!result.quotaMeta.allowed && !result.cacheHit) {
           recordOnce(429, { reason: result.quotaMeta.reason, monthUsed: result.quotaMeta.monthUsed, burstUsed: result.quotaMeta.burstUsed });
           return jsonResponse(
             {
-              error: formatCooldownMessage(result.quotaMeta.reason, result.quotaMeta.retryAfterSec),
+              error: formatCooldownMessage(
+                result.quotaMeta.reason,
+                result.quotaMeta.retryAfterSec,
+                result.quotaMeta.monthLimit,
+                result.quotaMeta.burstLimit,
+              ),
               reason: result.quotaMeta.reason,
               retryAfterSec: result.quotaMeta.retryAfterSec,
               serpapiMeta: result.quotaMeta,
@@ -378,6 +413,7 @@ export default {
         }
         const edgeRegion = edgeMeta;
         const serpCtx = createSerpQuotaContext(request, env);
+        activeSerpCtx = serpCtx;
         const report = await runTriagePipeline(
           {
             ...parsed.data,
@@ -470,6 +506,7 @@ export default {
         }
         const edgeRegion = edgeMeta;
         const serpCtx = createSerpQuotaContext(request, env);
+        activeSerpCtx = serpCtx;
         const result = await runQuizAnalysis(
           {
             ...parsed.data,
@@ -534,6 +571,7 @@ export default {
 
       return jsonResponse({ error: "Not found" }, 404);
     } catch (err) {
+      await activeSerpCtx?.refundIfNeeded().catch(() => undefined);
       const code = err instanceof Error ? err.message.slice(0, 48) : "UNKNOWN";
       logEvent({ requestId, route: url.pathname, errorCode: code, latencyMs: Date.now() - start });
       recordOnce(502, { errorCode: code });

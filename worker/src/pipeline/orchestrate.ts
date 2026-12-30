@@ -2,6 +2,7 @@ import { z } from "zod";
 import { resolveRegion } from "../clinical/region";
 import { runInputGuard } from "../clinical/inputGuard";
 import { normalizeSymptoms } from "../clinical/normalizer";
+import { buildProfileConstraintsBlock, isConditionAllowedForProfile } from "../clinical/profileFilter";
 import { matchClinicalProtocols } from "../clinical/skills";
 import { mapPreliminaryCodes } from "../clinical/terminology";
 import { evaluateSafetyRules } from "../rules";
@@ -307,13 +308,13 @@ export async function runTriagePipeline(
   }
 
   const fastModel = env.GROQ_FAST_MODEL ?? "openai/gpt-oss-20b";
-  // Smart model routing: fast 20B by default, upgrade to 120B for multi-protocol / severe cases
-  const complexCase =
-    canonical.severity === "severe" ||
-    canonical.symptoms.length >= 3 ||
-    activeProtocols.length >= 2 ||
-    TIER_RANK[s0.floorTier] >= TIER_RANK.LOW_COST_CLINIC;
-  const synthModel = complexCase ? "openai/gpt-oss-120b" : (env.GROQ_SYNTH_MODEL ?? "openai/gpt-oss-20b");
+  // Always use 120B for clinical synthesis so reasoning respects age, gender, negations, and nuances.
+  const synthModel = env.GROQ_SYNTH_MODEL ?? "openai/gpt-oss-120b";
+  const profileConstraints = buildProfileConstraintsBlock(
+    rawReq.age,
+    rawReq.gender,
+    rawReq.countryName || region.countryName,
+  );
 
   // ---------- Stage 1: Fast Groq Intake & Clarification Gate ----------
   const s1Start = Date.now();
@@ -502,9 +503,9 @@ Write follow-up questions and options in language code "${rawReq.language}".`,
   );
   stages.push({
     stage: "Stage 2",
-    label: "Live Open-Source RAG Retrieval",
+    label: "Open-Source Medical APIs (NLM / PubMed / HHS)",
     status: retrieval.sources.length > 0 ? "PASS" : "WARN",
-    detail: `${retrieval.sources.length} sources locked · ${retrieval.unavailableSources.length} unavailable`,
+    detail: `${retrieval.sources.length} verified database source(s) locked`,
     latencyMs: retrieval.latencyMs,
   });
 
@@ -513,16 +514,19 @@ Write follow-up questions and options in language code "${rawReq.language}".`,
     .map((s) => `[${s.id}] ${s.organization} — ${s.title}\nExcerpt: ${s.excerpt}`)
     .join("\n\n");
 
-  // ---------- Stage 3: Full Structured SOAP Synthesis (20B or 120B routed by complexity) ----------
+  // ---------- Stage 3: Full Structured SOAP Synthesis (with smooth sources/AI-Overview fallback if Groq fails) ----------
   const floorScore = tierToFloorScore(s0.floorTier);
   const s3Start = Date.now();
-  const synthJson = await callGroqJson(
-    env,
-    synthModel,
-    [
-      {
-        role: "system",
-        content: `You are ClearStep, a calm, board-level non-diagnostic clinical triage & health-access guide.
+  let synth: z.infer<typeof SynthesisSchema>;
+  let usedGroqFallback = false;
+  try {
+    const synthJson = await callGroqJson(
+      env,
+      synthModel,
+      [
+        {
+          role: "system",
+          content: `You are ClearStep, a calm, board-level non-diagnostic clinical triage & health-access guide.
 SAFETY & HONESTY RULES:
 1. NEVER diagnose definitively (use "possible", "often consistent with", never "you have").
 2. NEVER prescribe doses (no mg/mL/tablets) or tell users to stop prescribed drugs.
@@ -530,6 +534,8 @@ SAFETY & HONESTY RULES:
 4. Safety floor is ${s0.floorTier} (minimum urgencyScore: ${floorScore}). Score 0–44 HOME, 45–74 LOW_COST_CLINIC, 75–100 URGENT.
 5. Respect negations clearly (${Array.from(new Set([...s0.negatedSymptoms, ...intake.negatedSymptoms])).join(", ") || "none"}).
 6. Write all user-facing text in language code "${rawReq.language}".
+
+${profileConstraints}
 
 ${skillMatch.promptBlock}
 
@@ -560,25 +566,79 @@ Return strictly JSON matching this SOAP structure:
   "urgentTriggers": ["warning sign 1","warning sign 2","warning sign 3"],
   "considerations": "brief caveat/context note"
 }`,
-      },
-      {
-        role: "user",
-        content: `<user_input>${combinedQuery}</user_input>\npatientProfile: ${profileSummary}\ncontextFlags: ${flagList.join(", ")}\nPreliminary Ref Codes: ${codes.icd11} / ${codes.snomed}\n\n<sources>\n${sourceBundleText || "No live sources matched."}\n</sources>`,
-      },
-    ],
-    0.1,
-    16000,
-    2800,
-  );
-
-  const synth = SynthesisSchema.parse(synthJson);
-  stages.push({
-    stage: "Stage 3",
-    label: `SOAP Synthesis (${synthModel.includes("120b") ? "120B" : "20B"})`,
-    status: "PASS",
-    detail: `Score ${synth.urgencyScore}/100 · ${synth.possibleExplanations.length} diff(s) · ${synth.homeCareSteps.length} steps`,
-    latencyMs: Date.now() - s3Start,
-  });
+        },
+        {
+          role: "user",
+          content: `<user_input>${combinedQuery}</user_input>\npatientProfile: ${profileSummary}\ncontextFlags: ${flagList.join(", ")}\nPreliminary Ref Codes: ${codes.icd11} / ${codes.snomed}\n\n<sources>\n${sourceBundleText || "No live sources matched."}\n</sources>`,
+        },
+      ],
+      0.1,
+      16000,
+      2800,
+    );
+    synth = SynthesisSchema.parse(synthJson);
+    stages.push({
+      stage: "Stage 3",
+      label: `SOAP Synthesis (${synthModel.includes("120b") ? "120B" : "20B"})`,
+      status: "PASS",
+      detail: `Score ${synth.urgencyScore}/100 · ${synth.possibleExplanations.length} diff(s) · ${synth.homeCareSteps.length} steps`,
+      latencyMs: Date.now() - s3Start,
+    });
+  } catch {
+    if (retrieval.sources.length === 0) {
+      await serpCtx?.refundIfNeeded();
+      throw new Error("ALL_SOURCES_UNAVAILABLE");
+    }
+    usedGroqFallback = true;
+    const topSrc = retrieval.sources[0];
+    const fallbackSummary = (
+      topSrc?.excerpt ||
+      "We checked verified medical databases for your symptoms. Review the trusted sources below and check with a clinician if symptoms worsen."
+    ).slice(0, 420);
+    synth = SynthesisSchema.parse({
+      tier: s0.floorTier === "HOME" ? "LOW_COST_CLINIC" : s0.floorTier,
+      urgencyScore: Math.max(floorScore, 45),
+      headline: "Verified Health Guidance Summary",
+      summary: fallbackSummary,
+      plainSummary: fallbackSummary.slice(0, 220),
+      whyThisTier: "AI formatting was briefly busy, so we stayed conservative and surfaced verified health references directly.",
+      subjective: rawReq.query.slice(0, 260),
+      pathophysiology: "",
+      possibleExplanations: [],
+      homeCareSteps: [
+        {
+          text: "Rest, stay hydrated, and track whether symptoms improve or worsen over the next 24–48 hours.",
+          plainText: "Rest, drink fluids, and watch how you feel over 1–2 days.",
+          citationIds: topSrc ? [topSrc.id] : [],
+        },
+        {
+          text: "Review the verified sources below and ask a pharmacist or clinic doctor before starting any new medicine.",
+          plainText: "Check the trusted sources below or ask a pharmacist before taking new medicine.",
+          citationIds: topSrc ? [topSrc.id] : [],
+        },
+      ],
+      diagnosticWorkup: [],
+      prognosisTimeline: "If symptoms last more than a few days or feel worse, visit a local clinic.",
+      clinicSummary: "A nearby clinic or primary care doctor can examine you safely in person.",
+      pharmacistQuestions: [
+        "What safe, affordable over-the-counter option fits my symptoms?",
+        "Which warning signs mean I should see a doctor right away?",
+      ],
+      urgentTriggers: [
+        "Trouble breathing, chest pain, severe weakness, or confusion",
+        "High persistent fever, heavy bleeding, or symptoms rapidly getting worse",
+      ],
+      considerations: "Live AI synthesis was temporarily busy — showing verified medical sources directly without guessing details.",
+    });
+    stages.push({
+      stage: "Stage 3",
+      label: "Sources-Only Fallback (Groq Busy)",
+      status: "WARN",
+      detail: `Returned ${retrieval.sources.length} verified medical database source(s) safely`,
+      latencyMs: Date.now() - s3Start,
+    });
+  }
+  void usedGroqFallback;
 
   // ---------- Stage 4a: Deterministic URL/ID stripper + safety floor + medication guards ----------
   let strippedCitations = 0;
@@ -626,21 +686,30 @@ Return strictly JSON matching this SOAP structure:
     };
   });
 
-  const validatedExplanations = synth.possibleExplanations.map((ex) => {
-    const citedTokens = ex.evidenceSource.match(/S\d+/g) ?? [];
-    const validTokens = citedTokens.filter((tok) => {
-      const ok = sourceMap.has(tok);
-      if (!ok) strippedCitations++;
-      return ok;
-    });
-    return {
-      condition: cleanStr(ex.condition),
-      likelihood: ex.likelihood,
-      supportingEvidence: cleanStr(ex.supportingEvidence),
-      differentiatingFeatures: cleanStr(ex.differentiatingFeatures),
-      evidenceSource: validTokens.length > 0 ? validTokens.map((t) => `[${t}]`).join(" ") : "CLINICAL_REASONING",
-    };
-  });
+  const validatedExplanations = synth.possibleExplanations
+    .map((ex) => {
+      const citedTokens = ex.evidenceSource.match(/S\d+/g) ?? [];
+      const validTokens = citedTokens.filter((tok) => {
+        const ok = sourceMap.has(tok);
+        if (!ok) strippedCitations++;
+        return ok;
+      });
+      return {
+        condition: cleanStr(ex.condition),
+        likelihood: ex.likelihood,
+        supportingEvidence: cleanStr(ex.supportingEvidence),
+        differentiatingFeatures: cleanStr(ex.differentiatingFeatures),
+        evidenceSource: validTokens.length > 0 ? validTokens.map((t) => `[${t}]`).join(" ") : "CLINICAL_REASONING",
+      };
+    })
+    .filter((ex) =>
+      isConditionAllowedForProfile(
+        `${ex.condition} ${ex.supportingEvidence}`,
+        rawReq.age,
+        rawReq.gender,
+        combinedQuery,
+      ),
+    );
 
   // ---------- Stage 4b: Second-Pass QA Verifier (checks BOTH urgency score AND citations) ----------
   const s4Start = Date.now();
@@ -652,6 +721,7 @@ Return strictly JSON matching this SOAP structure:
   if (validatedSteps.length > 0 && retrieval.sources.length > 0) {
     try {
       const claimPayload = {
+        patientProfile: profileSummary,
         caseSummary: combinedQuery.slice(0, 400),
         draftUrgencyScore: finalScore,
         rulesFloorScore: floorScore,
