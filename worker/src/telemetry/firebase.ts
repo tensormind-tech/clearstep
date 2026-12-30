@@ -281,7 +281,8 @@ export async function logApiEvent(
 
     const projectId = (env.FIREBASE_PROJECT_ID ?? sa.project_id ?? DEFAULT_PROJECT_ID).trim();
     const dbUrl = (env.FIREBASE_DATABASE_URL ?? DEFAULT_DB_URL).trim().replace(/\/+$/, "");
-    const userDocName = `projects/${projectId}/databases/(default)/documents/clearstep_users/${ipKey}`;
+    const rootDocName = `projects/${projectId}/databases/(default)/documents/clearstep/telemetry`;
+    const userDocName = `${rootDocName}/users/${ipKey}`;
     const logDocName = `${userDocName}/apiLogs/${payload.requestId}`;
 
     const metaFields: Record<string, FsValue> = {};
@@ -294,7 +295,25 @@ export async function logApiEvent(
 
     const commitBody = {
       writes: [
-        // 1. Upsert user summary doc (never stores raw IP; deterministic Reddit-style username)
+        // 0. Root ClearStep telemetry folder summary doc: clearstep/telemetry
+        {
+          update: {
+            name: rootDocName,
+            fields: {
+              app: { stringValue: "ClearStep" },
+              lastRoute: { stringValue: payload.route },
+            },
+          },
+          updateMask: {
+            fieldPaths: ["app", "lastRoute"],
+          },
+          updateTransforms: [
+            { fieldPath: "lastUpdatedAt", setToServerValue: "REQUEST_TIME" },
+            { fieldPath: "totalApiCalls", increment: { integerValue: "1" } },
+            { fieldPath: `byRoute.${routeKey}`, increment: { integerValue: "1" } },
+          ],
+        },
+        // 1. Upsert user summary doc inside clearstep/telemetry/users/{ipKey} (raw IP never stored)
         {
           update: {
             name: userDocName,
@@ -315,7 +334,7 @@ export async function logApiEvent(
             { fieldPath: `apiCounts.${routeKey}`, increment: { integerValue: "1" } },
           ],
         },
-        // 2. EXACTLY ONE log document per API call inside the user's apiLogs subcollection
+        // 2. EXACTLY ONE log document per API call inside clearstep/telemetry/users/{ipKey}/apiLogs/{requestId}
         {
           update: {
             name: logDocName,
@@ -418,10 +437,27 @@ export async function logSectionDwell(
 
     const projectId = (env.FIREBASE_PROJECT_ID ?? sa.project_id ?? DEFAULT_PROJECT_ID).trim();
     const dbUrl = (env.FIREBASE_DATABASE_URL ?? DEFAULT_DB_URL).trim().replace(/\/+$/, "");
-    const userDocName = `projects/${projectId}/databases/(default)/documents/clearstep_users/${ipKey}`;
+    const rootDocName = `projects/${projectId}/databases/(default)/documents/clearstep/telemetry`;
+    const userDocName = `${rootDocName}/users/${ipKey}`;
 
     const commitBody = {
       writes: [
+        {
+          update: {
+            name: rootDocName,
+            fields: {
+              app: { stringValue: "ClearStep" },
+              lastSection: { stringValue: section },
+            },
+          },
+          updateMask: {
+            fieldPaths: ["app", "lastSection"],
+          },
+          updateTransforms: [
+            { fieldPath: "lastUpdatedAt", setToServerValue: "REQUEST_TIME" },
+            { fieldPath: "totalTimeMs", increment: { integerValue: String(durationMs) } },
+          ],
+        },
         {
           update: {
             name: userDocName,

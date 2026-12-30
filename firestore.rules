@@ -5,17 +5,17 @@ rules_version = '2';
 // ===============================================================
 // Firebase Project : medintelli-team
 // Database         : (default) — Firestore Standard Edition (asia-south2)
-// Namespace        : ClearStep backend-only telemetry (/clearstep_users/...)
+// Namespace        : ClearStep backend-only telemetry (/clearstep/telemetry/...)
 //
 // `medintelli-team` is a shared Firebase project. If MedIntelli already has
 // active client Firestore Security Rules in the Firebase Console, DO NOT
 // blindly replace that ruleset with this file — doing so will activate the
 // root default-deny fallback below and block MedIntelli client traffic.
 //
-// Instead, merge the `match /clearstep_users/{ipHash}` block into the active
+// Instead, merge the `match /clearstep/{docId}` block into the active
 // MedIntelli ruleset, and confirm that no broader wildcard rule (e.g. an
 // overly permissive `match /{document=**}`) grants read or write access to
-// `/clearstep_users` (in Firestore Rules, overlapping matches are OR'd, so a
+// `/clearstep` (in Firestore Rules, overlapping matches are OR'd, so a
 // broader `allow ...: if true` would override a narrower `if false`).
 // ===============================================================
 
@@ -33,7 +33,18 @@ rules_version = '2';
 // Raw IP addresses, symptom text, medicine names, and quiz answers are never
 // persisted.
 //
-// Collection: clearstep_users
+// Document: clearstep/telemetry (root summary doc)
+// Fields:
+//   - app: string (required, literal "ClearStep")
+//   - lastRoute: string (optional, last API route logged by logApiEvent)
+//   - lastSection: string (optional, last app section logged by logSectionDwell)
+//   - lastUpdatedAt: timestamp (required, server REQUEST_TIME)
+//   - totalApiCalls: int (optional, server-incremented counter)
+//   - byRoute: map (optional, per-route int counters: triage, quizAnalyze,
+//       medicine, followup, urgentExplain, region, health, other)
+//   - totalTimeMs: int (optional, server-incremented dwell ms)
+//
+// Subcollection: clearstep/telemetry/users
 // Document ID: {ipHash} (24-char lowercase hex prefix of salted SHA-256 hash)
 // Fields:
 //   - username: string (required, deterministic backend-only handle)
@@ -51,7 +62,7 @@ rules_version = '2';
 //       CONSENT, LEGAL, ENTRY, HOME, CHECKING, REPORT, MEDICINES, OFFLINE,
 //       HISTORY, QUIZ, BLOCKED, URGENT_LOCK)
 //
-// Subcollection: clearstep_users/{ipHash}/apiLogs
+// Subcollection: clearstep/telemetry/users/{ipHash}/apiLogs
 // Document ID: {requestId}
 // Fields:
 //   - requestId: string (required, matches document ID)
@@ -74,19 +85,23 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     // ---------------------------------------------------------------
-    // ClearStep backend-only telemetry namespace.
+    // ClearStep backend-only telemetry namespace (/clearstep/telemetry/...).
     // Zero client/SDK read (get, list) or write (create, update, delete)
     // access is permitted for any user, including authenticated users.
     // ---------------------------------------------------------------
-    match /clearstep_users/{ipHash} {
+    match /clearstep/{docId} {
       allow read, write: if false;
 
-      match /apiLogs/{requestId} {
+      match /users/{ipHash} {
         allow read, write: if false;
+
+        match /apiLogs/{requestId} {
+          allow read, write: if false;
+        }
       }
 
-      // Defense in depth: deny any other or future nested subcollections
-      // under a ClearStep user document.
+      // Defense in depth: deny all nested subcollections under any ClearStep
+      // folder document (including /clearstep/telemetry/...).
       match /{nested=**} {
         allow read, write: if false;
       }
