@@ -5,6 +5,8 @@ import com.tensormind.clearstep.BuildConfig
 import com.tensormind.clearstep.core.model.FollowupChatRequest
 import com.tensormind.clearstep.core.model.FollowupChatResponse
 import com.tensormind.clearstep.core.model.MedicineCheckResponse
+import com.tensormind.clearstep.core.model.NearbyCareRequest
+import com.tensormind.clearstep.core.model.NearbyCareResponse
 import com.tensormind.clearstep.core.model.QuizAnalyzeRequest
 import com.tensormind.clearstep.core.model.QuizAnalyzeResponse
 import com.tensormind.clearstep.core.model.RegionInfo
@@ -13,6 +15,8 @@ import com.tensormind.clearstep.core.model.TriageRequest
 import com.tensormind.clearstep.core.model.TriageResponse
 import com.tensormind.clearstep.core.model.UrgentExplainRequest
 import com.tensormind.clearstep.core.model.UrgentExplainResponse
+import com.tensormind.clearstep.core.model.VisualGuidesRequest
+import com.tensormind.clearstep.core.model.VisualGuidesResponse
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
@@ -202,6 +206,56 @@ class ClearStepApiClient(
                     error("HTTP ${res.code}: ${raw.take(120)}")
                 }
                 json.decodeFromString<UrgentExplainResponse>(raw)
+            }
+        }
+    }
+
+    suspend fun findNearbyCare(request: NearbyCareRequest): Result<NearbyCareResponse> = withContext(Dispatchers.IO) {
+        if (!isConfigured) {
+            return@withContext Result.failure(IllegalStateException("Worker URL not deployed yet"))
+        }
+        runCatching {
+            val payload = json.encodeToString(request)
+            val body = payload.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val httpReq = Request.Builder()
+                .url("$baseUrl/api/nearby-care")
+                .post(body)
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(httpReq).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (res.code == 429 && raw.startsWith("{")) {
+                    return@use json.decodeFromString<NearbyCareResponse>(raw)
+                }
+                if (!res.isSuccessful) {
+                    error("HTTP ${res.code}: ${raw.take(120)}")
+                }
+                json.decodeFromString<NearbyCareResponse>(raw)
+            }
+        }
+    }
+
+    suspend fun fetchVisualGuides(request: VisualGuidesRequest): Result<VisualGuidesResponse> = withContext(Dispatchers.IO) {
+        if (!isConfigured) {
+            return@withContext Result.failure(IllegalStateException("Worker URL not deployed yet"))
+        }
+        runCatching {
+            val payload = json.encodeToString(request)
+            val body = payload.toRequestBody("application/json; charset=utf-8".toMediaType())
+            val httpReq = Request.Builder()
+                .url("$baseUrl/api/visual-guides")
+                .post(body)
+                .header("Accept", "application/json")
+                .build()
+            client.newCall(httpReq).execute().use { res ->
+                val raw = res.body?.string().orEmpty()
+                if (res.code == 429 && raw.startsWith("{")) {
+                    return@use json.decodeFromString<VisualGuidesResponse>(raw)
+                }
+                if (!res.isSuccessful) {
+                    error("HTTP ${res.code}: ${raw.take(120)}")
+                }
+                json.decodeFromString<VisualGuidesResponse>(raw)
             }
         }
     }

@@ -93,14 +93,19 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.tensormind.clearstep.R
+import com.tensormind.clearstep.core.model.NearbyPlace
 import com.tensormind.clearstep.core.model.QuizAnalyzeResponse
 import com.tensormind.clearstep.core.model.QuizCategory
 import com.tensormind.clearstep.core.model.QuizConditionMatch
 import com.tensormind.clearstep.core.model.QuizOption
+import com.tensormind.clearstep.core.model.SerpApiMeta
 import com.tensormind.clearstep.core.model.SourceRef
 import com.tensormind.clearstep.core.model.StageTrace
+import com.tensormind.clearstep.core.model.VisualGuideImage
 import com.tensormind.clearstep.ui.components.GradientActionButton
+import com.tensormind.clearstep.ui.components.NearbyCareCard
 import com.tensormind.clearstep.ui.components.SubpageTopBar
+import com.tensormind.clearstep.ui.components.VisualGuidesCard
 import com.tensormind.clearstep.ui.theme.ClearStepColors
 import kotlinx.coroutines.delay
 
@@ -113,6 +118,16 @@ fun RedFlagQuizScreen(
     analysisLoading: Boolean,
     analysisResult: QuizAnalyzeResponse?,
     analysisError: String?,
+    nearbyPlaces: List<NearbyPlace> = emptyList(),
+    nearbyLocationLabel: String = "",
+    nearbyLoading: Boolean = false,
+    nearbyError: String? = null,
+    visualImages: List<VisualGuideImage> = emptyList(),
+    visualLoading: Boolean = false,
+    visualError: String? = null,
+    serpapiMeta: SerpApiMeta? = null,
+    onFindNearbyCare: (query: String, area: String) -> Unit = { _, _ -> },
+    onLoadVisualGuides: (topic: String) -> Unit = {},
     quickExitLabel: String,
     onBack: () -> Unit,
     onAnalyzeQuiz: (QuizCategory, Map<Int, QuizOption>) -> Unit,
@@ -229,6 +244,16 @@ fun RedFlagQuizScreen(
                     analysisLoading = analysisLoading,
                     analysisResult = matchingAnalysis,
                     analysisError = analysisError,
+                    nearbyPlaces = nearbyPlaces,
+                    nearbyLocationLabel = nearbyLocationLabel,
+                    nearbyLoading = nearbyLoading,
+                    nearbyError = nearbyError,
+                    visualImages = visualImages,
+                    visualLoading = visualLoading,
+                    visualError = visualError,
+                    serpapiMeta = serpapiMeta ?: matchingAnalysis?.serpapiMeta,
+                    onFindNearbyCare = onFindNearbyCare,
+                    onLoadVisualGuides = onLoadVisualGuides,
                     quickExitLabel = quickExitLabel,
                     onBack = handleBack,
                     onRunAnalysis = { onAnalyzeQuiz(cat, answers) },
@@ -740,6 +765,16 @@ private fun QuizResultView(
     analysisLoading: Boolean,
     analysisResult: QuizAnalyzeResponse?,
     analysisError: String?,
+    nearbyPlaces: List<NearbyPlace>,
+    nearbyLocationLabel: String,
+    nearbyLoading: Boolean,
+    nearbyError: String?,
+    visualImages: List<VisualGuideImage>,
+    visualLoading: Boolean,
+    visualError: String?,
+    serpapiMeta: SerpApiMeta?,
+    onFindNearbyCare: (query: String, area: String) -> Unit,
+    onLoadVisualGuides: (topic: String) -> Unit,
     quickExitLabel: String,
     onBack: () -> Unit,
     onRunAnalysis: () -> Unit,
@@ -1057,6 +1092,29 @@ private fun QuizResultView(
                     Icon(Icons.AutoMirrored.Rounded.ArrowForward, null, tint = ClearStepColors.Teal, modifier = Modifier.size(20.dp))
                 }
             }
+
+            // 5b. Live Nearby Care & Vetted Visual References (SerpApi via Worker with quota)
+            NearbyCareCard(
+                defaultQuery = if (effectiveTier >= 2) "hospital emergency clinic" else "clinic pharmacy",
+                places = nearbyPlaces,
+                locationLabel = nearbyLocationLabel,
+                loading = nearbyLoading,
+                error = nearbyError,
+                serpapiMeta = serpapiMeta,
+                onSearch = onFindNearbyCare,
+                onDialNumber = onDialNumber,
+                onOpenUrl = onOpenUrl
+            )
+
+            VisualGuidesCard(
+                topic = analysisResult?.possibleConditions?.firstOrNull()?.name?.takeIf { it.isNotBlank() }
+                    ?: category.title,
+                images = visualImages,
+                loading = visualLoading,
+                error = visualError,
+                onLoad = onLoadVisualGuides,
+                onOpenUrl = onOpenUrl
+            )
 
             // Secondary restart link lives quietly inside the scroll — never pinned over content!
             Column(

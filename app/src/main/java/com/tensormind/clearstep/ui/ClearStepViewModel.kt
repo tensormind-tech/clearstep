@@ -13,6 +13,8 @@ import com.tensormind.clearstep.core.model.FollowupChatRequest
 import com.tensormind.clearstep.core.model.FollowupQuestion
 import com.tensormind.clearstep.core.model.LanguageCode
 import com.tensormind.clearstep.core.model.MedicineCheckResponse
+import com.tensormind.clearstep.core.model.NearbyCareRequest
+import com.tensormind.clearstep.core.model.NearbyPlace
 import com.tensormind.clearstep.core.model.OfflineGuide
 import com.tensormind.clearstep.core.model.QuizAnalyzeRequest
 import com.tensormind.clearstep.core.model.QuizAnalyzeResponse
@@ -20,11 +22,14 @@ import com.tensormind.clearstep.core.model.QuizAnswerItem
 import com.tensormind.clearstep.core.model.QuizCategory
 import com.tensormind.clearstep.core.model.QuizOption
 import com.tensormind.clearstep.core.model.RegionDirectory
+import com.tensormind.clearstep.core.model.SerpApiMeta
 import com.tensormind.clearstep.core.model.SosGuide
 import com.tensormind.clearstep.core.model.TriageRequest
 import com.tensormind.clearstep.core.model.TriageResponse
 import com.tensormind.clearstep.core.model.UrgentExplainRequest
 import com.tensormind.clearstep.core.model.UserProfile
+import com.tensormind.clearstep.core.model.VisualGuideImage
+import com.tensormind.clearstep.core.model.VisualGuidesRequest
 import com.tensormind.clearstep.core.network.ClearStepApiClient
 import com.tensormind.clearstep.core.offline.OfflineCorpusRepository
 import com.tensormind.clearstep.core.offline.SosImageCache
@@ -94,6 +99,15 @@ data class ClearStepUiState(
     val quizAnalysisLoading: Boolean = false,
     val quizAnalysis: QuizAnalyzeResponse? = null,
     val quizAnalysisError: String? = null,
+    // SerpApi extras (Nearby Care + Educational Visual Diagrams + quota status)
+    val nearbyPlaces: List<NearbyPlace> = emptyList(),
+    val nearbyLoading: Boolean = false,
+    val nearbyError: String? = null,
+    val nearbyLocationLabel: String = "",
+    val visualImages: List<VisualGuideImage> = emptyList(),
+    val visualLoading: Boolean = false,
+    val visualError: String? = null,
+    val serpapiMeta: SerpApiMeta? = null,
     val offlineTab: Int = 0, // 0 = SOS First-Aid, 1 = Health Guides
     val offlineSearch: String = "",
     val sosSeverityFilter: String = "All",
@@ -307,7 +321,12 @@ class ClearStepViewModel(application: Application) : AndroidViewModel(applicatio
                 screen = s.reportReturnScreen,
                 queryText = "",
                 checkingFollowups = emptyList(),
-                followupAnswers = emptyMap()
+                followupAnswers = emptyMap(),
+                nearbyPlaces = emptyList(),
+                nearbyError = null,
+                nearbyLocationLabel = "",
+                visualImages = emptyList(),
+                visualError = null
             )
         }
     }
@@ -654,8 +673,13 @@ class ClearStepViewModel(application: Application) : AndroidViewModel(applicatio
                             checkingStepIndex = 3,
                             checkingProgress = 1f,
                             activeReport = resp,
+                            serpapiMeta = resp.serpapiMeta ?: it.serpapiMeta,
                             triageCooldownUntilMs = cooldownUntil,
                             reportReturnScreen = AppScreen.HOME,
+                            nearbyPlaces = emptyList(),
+                            nearbyError = null,
+                            visualImages = emptyList(),
+                            visualError = null,
                             screen = AppScreen.REPORT
                         )
                     }
@@ -812,8 +836,87 @@ class ClearStepViewModel(application: Application) : AndroidViewModel(applicatio
             it.copy(
                 quizAnalysisLoading = false,
                 quizAnalysis = null,
-                quizAnalysisError = null
+                quizAnalysisError = null,
+                nearbyPlaces = emptyList(),
+                nearbyError = null,
+                nearbyLocationLabel = "",
+                visualImages = emptyList(),
+                visualError = null
             )
+        }
+    }
+
+    fun findNearbyCare(query: String, area: String) {
+        if (_state.value.nearbyLoading) return
+        refreshConnectivity()
+        if (!_state.value.isOnline) {
+            _state.update { it.copy(nearbyError = "Connect to the internet to search nearby clinics and pharmacies.") }
+            return
+        }
+        _state.update { it.copy(nearbyLoading = true, nearbyError = null) }
+        viewModelScope.launch {
+            apiClient.findNearbyCare(
+                NearbyCareRequest(
+                    query = query.ifBlank { "clinic pharmacy" }.take(60),
+                    area = area.trim().takeIf { it.isNotBlank() }
+                )
+            ).onSuccess { res ->
+                _state.update {
+                    it.copy(
+                        nearbyLoading = false,
+                        nearbyPlaces = if (res.ok) res.places else emptyList(),
+                        nearbyLocationLabel = res.locationLabel,
+                        nearbyError = if (res.ok) {
+                            if (res.places.isEmpty()) "No matching clinics found for that area. Try adding your city name." else null
+                        } else {
+                            res.error.ifBlank { "Live nearby search limit reached." }
+                        },
+                        serpapiMeta = res.serpapiMeta ?: it.serpapiMeta
+                    )
+                }
+            }.onFailure { err ->
+                _state.update {
+                    it.copy(
+                        nearbyLoading = false,
+                        nearbyError = "Could not load nearby care (${err.message?.take(48) ?: "network error"})."
+                    )
+                }
+            }
+        }
+    }
+
+    fun loadVisualGuides(topic: String) {
+        val cleanTopic = topic.trim().take(64)
+        if (_state.value.visualLoading || cleanTopic.isBlank()) return
+        refreshConnectivity()
+        if (!_state.value.isOnline) {
+            _state.update { it.copy(visualError = "Connect to the internet to load educational reference diagrams.") }
+            return
+        }
+        _state.update { it.copy(visualLoading = true, visualError = null) }
+        viewModelScope.launch {
+            apiClient.fetchVisualGuides(VisualGuidesRequest(topic = cleanTopic))
+                .onSuccess { res ->
+                    _state.update {
+                        it.copy(
+                            visualLoading = false,
+                            visualImages = if (res.ok) res.images else emptyList(),
+                            visualError = if (res.ok) {
+                                if (res.images.isEmpty()) "No vetted educational diagrams found for this topic." else null
+                            } else {
+                                res.error.ifBlank { "Visual search limit reached." }
+                            },
+                            serpapiMeta = res.serpapiMeta ?: it.serpapiMeta
+                        )
+                    }
+                }.onFailure { err ->
+                    _state.update {
+                        it.copy(
+                            visualLoading = false,
+                            visualError = "Could not load diagrams (${err.message?.take(48) ?: "network error"})."
+                        )
+                    }
+                }
         }
     }
 
@@ -883,6 +986,7 @@ class ClearStepViewModel(application: Application) : AndroidViewModel(applicatio
                         it.copy(
                             quizAnalysisLoading = false,
                             quizAnalysis = res,
+                            serpapiMeta = res.serpapiMeta ?: it.serpapiMeta,
                             quizAnalysisError = null
                         )
                     }

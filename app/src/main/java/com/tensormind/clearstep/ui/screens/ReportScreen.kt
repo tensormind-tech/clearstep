@@ -97,11 +97,16 @@ import com.tensormind.clearstep.R
 import com.tensormind.clearstep.core.i18n.UiStrings
 import com.tensormind.clearstep.core.model.CareTier
 import com.tensormind.clearstep.core.model.ChatTurn
+import com.tensormind.clearstep.core.model.NearbyPlace
 import com.tensormind.clearstep.core.model.PossibleExplanation
+import com.tensormind.clearstep.core.model.SerpApiMeta
 import com.tensormind.clearstep.core.model.TriageResponse
+import com.tensormind.clearstep.core.model.VisualGuideImage
 import com.tensormind.clearstep.core.qr.QrCodeGenerator
 import com.tensormind.clearstep.ui.components.GradientActionButton
+import com.tensormind.clearstep.ui.components.NearbyCareCard
 import com.tensormind.clearstep.ui.components.SubpageTopBar
+import com.tensormind.clearstep.ui.components.VisualGuidesCard
 import com.tensormind.clearstep.ui.theme.ClearStepColors
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -116,6 +121,16 @@ fun ReportScreen(
     emergencyNumber: String = "112",
     altEmergencyNumber: String = "911",
     countryLabel: String = "Local",
+    nearbyPlaces: List<NearbyPlace> = emptyList(),
+    nearbyLocationLabel: String = "",
+    nearbyLoading: Boolean = false,
+    nearbyError: String? = null,
+    visualImages: List<VisualGuideImage> = emptyList(),
+    visualLoading: Boolean = false,
+    visualError: String? = null,
+    serpapiMeta: SerpApiMeta? = null,
+    onFindNearbyCare: (query: String, area: String) -> Unit = { _, _ -> },
+    onLoadVisualGuides: (topic: String) -> Unit = {},
     onBack: () -> Unit,
     onTogglePlain: () -> Unit,
     onSpeakSummary: () -> Unit,
@@ -123,7 +138,7 @@ fun ReportScreen(
     onPrintPdf: () -> Unit,
     onSendFollowup: (String) -> Unit,
     onDialNumber: (String) -> Unit,
-    @Suppress("UNUSED_PARAMETER") onOpenUrl: (String) -> Unit,
+    onOpenUrl: (String) -> Unit,
     onQuickExit: () -> Unit
 ) {
     var showAuditSheet by remember { mutableStateOf(false) }
@@ -739,6 +754,34 @@ fun ReportScreen(
                     }
                 }
             }
+
+            // 8b. Live Nearby Care (clinics/hospitals/pharmacies via SerpApi proxy with quota)
+            NearbyCareCard(
+                defaultQuery = when (report.tier) {
+                    CareTier.URGENT, CareTier.URGENT_CRISIS -> "hospital emergency clinic"
+                    CareTier.LOW_COST_CLINIC -> "clinic health center pharmacy"
+                    CareTier.HOME -> "pharmacy clinic"
+                },
+                places = nearbyPlaces,
+                locationLabel = nearbyLocationLabel,
+                loading = nearbyLoading,
+                error = nearbyError,
+                serpapiMeta = serpapiMeta ?: report.serpapiMeta,
+                onSearch = onFindNearbyCare,
+                onDialNumber = onDialNumber,
+                onOpenUrl = onOpenUrl
+            )
+
+            // 8c. Optional Educational Visual Reference Diagrams (WHO/CDC/NHS/Wikimedia/DermNet)
+            VisualGuidesCard(
+                topic = report.possibleExplanations.firstOrNull()?.condition?.takeIf { it.isNotBlank() }
+                    ?: report.headline.take(48),
+                images = visualImages,
+                loading = visualLoading,
+                error = visualError,
+                onLoad = onLoadVisualGuides,
+                onOpenUrl = onOpenUrl
+            )
 
             // 9. Doctor-Prep QR Card (Offline)
             Surface(

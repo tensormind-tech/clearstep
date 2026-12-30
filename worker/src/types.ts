@@ -13,6 +13,7 @@ export interface Env {
   GROQ_SYNTH_MODEL?: string;
   NCBI_TOOL?: string;
   NCBI_EMAIL?: string;
+  SERPAPI_API_KEY?: string;
   FIREBASE_SERVICE_ACCOUNT?: string;
   FIREBASE_PROJECT_ID?: string;
   FIREBASE_DATABASE_URL?: string;
@@ -22,6 +23,21 @@ export interface Env {
   APK_DOWNLOAD_URL?: string;
   APK_VERSION?: string;
   APK_SHA256?: string;
+}
+
+export interface SerpQuotaMeta {
+  configured: boolean;
+  allowed: boolean;
+  reason: "ok" | "cooldown" | "monthly_limit" | "not_configured" | "cache_hit";
+  usedLive: boolean;
+  cacheHit: boolean;
+  monthKey: string;
+  monthUsed: number;
+  monthLimit: number;
+  burstUsed: number;
+  burstLimit: number;
+  cooldownUntilMs: number | null;
+  retryAfterSec: number;
 }
 
 export interface SafetyRuleMatch {

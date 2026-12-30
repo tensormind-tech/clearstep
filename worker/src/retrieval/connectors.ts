@@ -5,6 +5,8 @@ import {
   SourceRef,
 } from "../types";
 import { CorpusFilterOptions, searchLocalCorpus } from "./bm25";
+import { fetchTrustedMedicalWeb, resolveBrandToGeneric } from "./serpapi";
+import { SerpQuotaContext } from "./serpapiQuota";
 
 const FETCH_TIMEOUT_MS = 5000;
 
@@ -390,7 +392,11 @@ function extractIngredientsFromText(text: string): string[] {
   return KNOWN_ACTIVE_INGREDIENTS.filter((ing) => new RegExp(`\\b${ing}\\b`).test(lower));
 }
 
-export async function lookupSingleDrug(rawName: string): Promise<{
+export async function lookupSingleDrug(
+  rawName: string,
+  env?: Env,
+  serpCtx?: SerpQuotaContext,
+): Promise<{
   item: GenericRxItem;
   ingredients: Array<{ name: string; rxcui: string }>;
   fdaSource?: Omit<SourceRef, "id">;
@@ -456,6 +462,18 @@ export async function lookupSingleDrug(rawName: string): Promise<{
           ingredients.push({ name: first.name, rxcui: first.rxcui });
           break;
         }
+      }
+    }
+
+    if (!rxcui && env && serpCtx) {
+      const resolvedGeneric = await resolveBrandToGeneric(cleanName, env, serpCtx).catch(() => null);
+      if (resolvedGeneric) {
+        genericName = resolvedGeneric;
+        const gEnc = encodeURIComponent(resolvedGeneric);
+        const gData = JSON.parse(await cachedTextFetch(`https://rxnav.nlm.nih.gov/REST/rxcui.json?name=${gEnc}&search=2`, 60 * 60 * 24)) as {
+          idGroup?: { rxnormId?: string[] };
+        };
+        rxcui = gData.idGroup?.rxnormId?.[0] ?? null;
       }
     }
 
@@ -561,7 +579,11 @@ export async function lookupSingleDrug(rawName: string): Promise<{
   };
 }
 
-export async function runMedicineCheck(names: string[]): Promise<{
+export async function runMedicineCheck(
+  names: string[],
+  env?: Env,
+  serpCtx?: SerpQuotaContext,
+): Promise<{
   items: GenericRxItem[];
   duplicates: DuplicateIngredientWarning[];
   pharmacistQuestions: string[];
@@ -569,7 +591,7 @@ export async function runMedicineCheck(names: string[]): Promise<{
   unavailableSources: string[];
 }> {
   const cleaned = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean))).slice(0, 5);
-  const settled = await Promise.allSettled(cleaned.map((n) => lookupSingleDrug(n)));
+  const settled = await Promise.allSettled(cleaned.map((n) => lookupSingleDrug(n, env, serpCtx)));
 
   const items: GenericRxItem[] = [];
   const rawSources: Array<Omit<SourceRef, "id">> = [];
@@ -638,6 +660,7 @@ export async function retrieveEvidenceBundle(
   env: Env,
   symptomTerms: string[] = [],
   corpusFilter: CorpusFilterOptions = {},
+  serpCtx?: SerpQuotaContext,
 ): Promise<{
   sources: SourceRef[];
   genericRx: GenericRxItem[];
@@ -681,11 +704,20 @@ export async function retrieveEvidenceBundle(
     },
   ];
 
+  if (serpCtx && env.SERPAPI_API_KEY) {
+    tasks.push({
+      name: "Trusted Web (SerpApi)",
+      promise: fetchTrustedMedicalWeb(focusedQuery, lang, env, serpCtx)
+        .then((res) => { rawSources.push(...res); })
+        .catch(() => { unavailableSources.push("Trusted Web"); }),
+    });
+  }
+
   if (medNames.length > 0) {
     const primaryMed = medNames[0];
     tasks.push({
       name: "RxNorm/openFDA",
-      promise: runMedicineCheck(medNames.slice(0, 3))
+      promise: runMedicineCheck(medNames.slice(0, 3), env, serpCtx)
         .then((res) => {
           genericRx.push(...res.items);
           rawSources.push(...res.sources.map(({ id: _id, ...rest }) => rest));

@@ -2,6 +2,8 @@ import { detectRegionFromRequest } from "./clinical/region";
 import { runInputGuard } from "./clinical/inputGuard";
 import { evaluateSafetyRules } from "./rules";
 import { runMedicineCheck } from "./retrieval/connectors";
+import { fetchNearbyCare, fetchVisualGuides } from "./retrieval/serpapi";
+import { createSerpQuotaContext, getSerpQuotaStatus } from "./retrieval/serpapiQuota";
 import { FollowupChatSchema, handleFollowupChat } from "./pipeline/followup";
 import { runTriagePipeline, TriageRequestSchema } from "./pipeline/orchestrate";
 import { QuizAnalyzeRequestSchema, runQuizAnalysis } from "./pipeline/quizAnalyze";
@@ -22,6 +24,28 @@ const LandingTelemetrySchema = z.object({
   durationMs: z.number().finite().min(0).max(3_600_000).optional(),
   referrerHost: z.string().trim().max(80).optional(),
 });
+
+const NearbyCareSchema = z.object({
+  query: z.string().trim().min(2).max(60).optional(),
+  area: z.string().trim().max(64).optional(),
+});
+
+const VisualGuidesSchema = z.object({
+  topic: z.string().trim().min(2).max(64),
+});
+
+function formatCooldownMessage(reason: string, retryAfterSec: number): string {
+  if (reason === "monthly_limit") {
+    return "Monthly live search limit (30/30) reached. Offline guides and standard medical databases still work.";
+  }
+  if (reason === "cooldown") {
+    const h = Math.floor(retryAfterSec / 3600);
+    const m = Math.max(1, Math.ceil((retryAfterSec % 3600) / 60));
+    const wait = h > 0 ? `${h}h ${m}m` : `${m}m`;
+    return `5 searches used — cooling down for ${wait}. Standard medical sources still work.`;
+  }
+  return "Live search temporarily unavailable.";
+}
 
 const SECURITY_HEADERS: Record<string, string> = {
   "Content-Type": "application/json; charset=utf-8",
@@ -95,9 +119,90 @@ export default {
           ok: true,
           service: "clearstep-api",
           groqConfigured: Boolean(env.GROQ_API_KEY),
+          serpapiConfigured: Boolean(env.SERPAPI_API_KEY),
           firebaseConfigured: Boolean(env.FIREBASE_SERVICE_ACCOUNT),
           ga4Configured: Boolean(env.GA4_MEASUREMENT_ID && env.GA4_API_SECRET),
           requestId,
+        });
+      }
+
+      if (url.pathname === "/api/serpapi-status" && request.method === "GET") {
+        const serpapiMeta = await getSerpQuotaStatus(request, env);
+        return jsonResponse({ ok: true, serpapiMeta });
+      }
+
+      if (url.pathname === "/api/nearby-care" && request.method === "POST") {
+        const contentLen = Number(request.headers.get("content-length") ?? "0");
+        if (contentLen > 2_048) {
+          recordOnce(413, { reason: "payload_too_large" });
+          return jsonResponse({ error: "Payload too large" }, 413);
+        }
+        const body = await request.json().catch(() => ({}));
+        const parsed = NearbyCareSchema.safeParse(body);
+        if (!parsed.success) {
+          recordOnce(400, { reason: "invalid_payload" });
+          return jsonResponse({ error: "Invalid nearby care request" }, 400);
+        }
+        const cf = (request as Request & { cf?: { city?: string; region?: string; country?: string } }).cf;
+        const fallbackArea = [cf?.city, cf?.region, edgeMeta.countryName !== "Global" ? edgeMeta.countryName : ""].filter(Boolean).join(", ");
+        const areaHint = (parsed.data.area ?? "").trim() || fallbackArea;
+        const serpCtx = createSerpQuotaContext(request, env);
+        const result = await fetchNearbyCare(parsed.data.query || "clinic pharmacy", areaHint, env, serpCtx);
+        if (!result.quotaMeta.allowed && !result.cacheHit) {
+          recordOnce(429, { reason: result.quotaMeta.reason, monthUsed: result.quotaMeta.monthUsed, burstUsed: result.quotaMeta.burstUsed });
+          return jsonResponse(
+            {
+              error: formatCooldownMessage(result.quotaMeta.reason, result.quotaMeta.retryAfterSec),
+              reason: result.quotaMeta.reason,
+              retryAfterSec: result.quotaMeta.retryAfterSec,
+              serpapiMeta: result.quotaMeta,
+            },
+            429,
+          );
+        }
+        recordOnce(200, { places: result.places.length, cacheHit: result.cacheHit, monthUsed: result.quotaMeta.monthUsed, burstUsed: result.quotaMeta.burstUsed });
+        return jsonResponse({
+          ok: true,
+          places: result.places,
+          locationLabel: result.locationLabel,
+          cacheHit: result.cacheHit,
+          serpapiMeta: result.quotaMeta,
+        });
+      }
+
+      if (url.pathname === "/api/visual-guides" && request.method === "POST") {
+        const contentLen = Number(request.headers.get("content-length") ?? "0");
+        if (contentLen > 2_048) {
+          recordOnce(413, { reason: "payload_too_large" });
+          return jsonResponse({ error: "Payload too large" }, 413);
+        }
+        const body = await request.json().catch(() => ({}));
+        const parsed = VisualGuidesSchema.safeParse(body);
+        if (!parsed.success) {
+          recordOnce(400, { reason: "invalid_payload" });
+          return jsonResponse({ error: "Invalid visual guide request" }, 400);
+        }
+        const serpCtx = createSerpQuotaContext(request, env);
+        const result = await fetchVisualGuides(parsed.data.topic, env, serpCtx);
+        if (!result.quotaMeta.allowed && !result.cacheHit) {
+          recordOnce(429, { reason: result.quotaMeta.reason, monthUsed: result.quotaMeta.monthUsed, burstUsed: result.quotaMeta.burstUsed });
+          return jsonResponse(
+            {
+              error: formatCooldownMessage(result.quotaMeta.reason, result.quotaMeta.retryAfterSec),
+              reason: result.quotaMeta.reason,
+              retryAfterSec: result.quotaMeta.retryAfterSec,
+              serpapiMeta: result.quotaMeta,
+            },
+            429,
+          );
+        }
+        recordOnce(200, { images: result.images.length, cacheHit: result.cacheHit, monthUsed: result.quotaMeta.monthUsed, burstUsed: result.quotaMeta.burstUsed });
+        return jsonResponse({
+          ok: true,
+          images: result.images,
+          cacheHit: result.cacheHit,
+          serpapiMeta: result.quotaMeta,
+          attribution: "Educational reference diagrams from public health/wiki sources — NOT a diagnosis.",
         });
       }
 
@@ -224,7 +329,8 @@ export default {
           return jsonResponse({ error: "Missing query parameter q" }, 400);
         }
         const names = rawQ.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 5);
-        const result = await runMedicineCheck(names);
+        const serpCtx = createSerpQuotaContext(request, env);
+        const result = await runMedicineCheck(names, env, serpCtx);
         logEvent({
           requestId,
           route: "/api/medicine",
@@ -235,6 +341,7 @@ export default {
         recordOnce(200, { count: names.length, duplicatesFound: result.duplicates.length, sourcesAvailable: result.sources.length });
         return jsonResponse({
           ...result,
+          serpapiMeta: serpCtx.peekMeta(),
           attribution: "Source: RxNorm (NLM) & openFDA public domain drug labels.",
         });
       }
@@ -270,6 +377,7 @@ export default {
           }
         }
         const edgeRegion = edgeMeta;
+        const serpCtx = createSerpQuotaContext(request, env);
         const report = await runTriagePipeline(
           {
             ...parsed.data,
@@ -278,6 +386,7 @@ export default {
           },
           env,
           requestId,
+          serpCtx,
         );
         if (report.mode === "report" && report.tier !== "URGENT" && report.tier !== "URGENT_CRISIS") {
           markTriageCompleted(request);
@@ -360,6 +469,7 @@ export default {
           return jsonResponse({ error: "Invalid quiz analysis payload" }, 400);
         }
         const edgeRegion = edgeMeta;
+        const serpCtx = createSerpQuotaContext(request, env);
         const result = await runQuizAnalysis(
           {
             ...parsed.data,
@@ -368,6 +478,7 @@ export default {
           },
           env,
           requestId,
+          serpCtx,
         );
         logEvent({
           requestId,

@@ -48,7 +48,7 @@ export const ALLOWED_SECTIONS = new Set([
   "URGENT_LOCK",
 ]);
 
-interface ServiceAccount {
+export interface ServiceAccount {
   client_email: string;
   private_key: string;
   project_id?: string;
@@ -84,7 +84,7 @@ function pemToArrayBuffer(pem: string): ArrayBuffer {
   return bytes.buffer;
 }
 
-function parseServiceAccount(env: Env): ServiceAccount | null {
+export function parseServiceAccount(env: Env): ServiceAccount | null {
   const raw = (env.FIREBASE_SERVICE_ACCOUNT ?? "").trim();
   if (!raw) return null;
   try {
@@ -100,7 +100,7 @@ function parseServiceAccount(env: Env): ServiceAccount | null {
   }
 }
 
-async function getAccessToken(sa: ServiceAccount): Promise<string | null> {
+export async function getAccessToken(sa: ServiceAccount): Promise<string | null> {
   const nowMs = Date.now();
   if (cachedToken && cachedToken.email === sa.client_email && cachedToken.expiresAtMs - 120_000 > nowMs) {
     return cachedToken.token;
@@ -153,6 +153,10 @@ async function getAccessToken(sa: ServiceAccount): Promise<string | null> {
   } catch {
     return null;
   }
+}
+
+export function resolveFirebaseProjectId(env: Env, sa?: ServiceAccount | null): string {
+  return (env.FIREBASE_PROJECT_ID ?? sa?.project_id ?? DEFAULT_PROJECT_ID).trim();
 }
 
 export interface TelemetryIdentity {
@@ -222,6 +226,8 @@ function routeToFieldKey(route: string): string {
     case "/api/triage": return "triage";
     case "/api/quiz-analyze": return "quizAnalyze";
     case "/api/medicine": return "medicine";
+    case "/api/nearby-care": return "nearbyCare";
+    case "/api/visual-guides": return "visualGuides";
     case "/api/followup": return "followup";
     case "/api/urgent-explain": return "urgentExplain";
     case "/api/region": return "region";

@@ -239,6 +239,7 @@ data class TriageResponse(
     val considerations: String = "",
     val sources: List<SourceRef> = emptyList(),
     val genericRx: List<GenericRxItem> = emptyList(),
+    val serpapiMeta: SerpApiMeta? = null,
     val activeProtocols: List<String> = emptyList(),
     val safetyAlerts: List<String> = emptyList(),
     val audit: AuditInfo = AuditInfo(),
@@ -352,6 +353,7 @@ data class QuizAnalyzeResponse(
     val clinicQuestions: List<String> = emptyList(),
     val urgentTriggers: List<String> = emptyList(),
     val sources: List<SourceRef> = emptyList(),
+    val serpapiMeta: SerpApiMeta? = null,
     val modelUsed: String = "",
     val icd11Ref: String = "",
     val snomedRef: String = "",
@@ -388,4 +390,75 @@ data class FollowupChatResponse(
 data class ChatTurn(
     val isUser: Boolean,
     val text: String
+)
+
+@Serializable
+data class SerpApiMeta(
+    val configured: Boolean = false,
+    val allowed: Boolean = true,
+    val reason: String = "ok",
+    val usedLive: Boolean = false,
+    val cacheHit: Boolean = false,
+    val monthKey: String = "",
+    val monthUsed: Int = 0,
+    val monthLimit: Int = 30,
+    val burstUsed: Int = 0,
+    val burstLimit: Int = 5,
+    val cooldownUntilMs: Long? = null,
+    val retryAfterSec: Int = 0
+)
+
+@Serializable
+data class NearbyPlace(
+    val name: String = "",
+    val type: String = "Health care",
+    val address: String = "",
+    val rating: Double? = null,
+    val reviews: Int? = null,
+    val openState: String = "",
+    val phone: String = "",
+    val directionsUrl: String = ""
+)
+
+@Serializable
+data class NearbyCareRequest(
+    val query: String? = null,
+    val area: String? = null
+)
+
+@Serializable
+data class NearbyCareResponse(
+    val ok: Boolean = false,
+    val error: String = "",
+    val reason: String = "",
+    val retryAfterSec: Int = 0,
+    val places: List<NearbyPlace> = emptyList(),
+    val locationLabel: String = "",
+    val cacheHit: Boolean = false,
+    val serpapiMeta: SerpApiMeta? = null
+)
+
+@Serializable
+data class VisualGuideImage(
+    val title: String = "",
+    val thumbnailUrl: String = "",
+    val sourceHost: String = "",
+    val sourceUrl: String = ""
+)
+
+@Serializable
+data class VisualGuidesRequest(
+    val topic: String
+)
+
+@Serializable
+data class VisualGuidesResponse(
+    val ok: Boolean = false,
+    val error: String = "",
+    val reason: String = "",
+    val retryAfterSec: Int = 0,
+    val images: List<VisualGuideImage> = emptyList(),
+    val cacheHit: Boolean = false,
+    val serpapiMeta: SerpApiMeta? = null,
+    val attribution: String = "Educational reference diagrams — NOT a diagnosis."
 )

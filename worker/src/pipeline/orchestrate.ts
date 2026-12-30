@@ -6,6 +6,7 @@ import { matchClinicalProtocols } from "../clinical/skills";
 import { mapPreliminaryCodes } from "../clinical/terminology";
 import { evaluateSafetyRules } from "../rules";
 import { retrieveEvidenceBundle } from "../retrieval/connectors";
+import { SerpQuotaContext } from "../retrieval/serpapiQuota";
 import { CareTier, Env, SourceRef, StageTrace, TIER_RANK } from "../types";
 import { callGroqJson } from "./groq";
 
@@ -201,6 +202,7 @@ export async function runTriagePipeline(
   rawReq: z.infer<typeof TriageRequestSchema>,
   env: Env,
   requestId: string,
+  serpCtx?: SerpQuotaContext,
 ) {
   const totalStart = Date.now();
   const stages: StageTrace[] = [];
@@ -496,6 +498,7 @@ Write follow-up questions and options in language code "${rawReq.language}".`,
       excludePregnancy: !isPregnancyRelevant,
       excludePediatric: !isPediatricRelevant,
     },
+    serpCtx,
   );
   stages.push({
     stage: "Stage 2",
@@ -751,6 +754,7 @@ Return strictly JSON: {"verifierUrgency": integer, "results":[{"index":0,"verdic
     considerations: cleanStr(synth.considerations),
     sources: retrieval.sources,
     genericRx: retrieval.genericRx,
+    serpapiMeta: serpCtx?.peekMeta() ?? null,
     activeProtocols,
     safetyAlerts,
     audit: {
