@@ -568,6 +568,11 @@ export const ALLOWED_LANDING_EVENTS = new Set([
   "section_time",
   "faq_open",
   "modal_open",
+  "download_verification_sent",
+  "email_verified",
+  "apk_download_started",
+  "download_blocked",
+  "data_removal_request",
 ]);
 
 export const ALLOWED_LANDING_SECTIONS = new Set([

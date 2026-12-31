@@ -4,6 +4,7 @@ import {
   parseServiceAccount,
   resolveFirebaseProjectId,
 } from "../telemetry/firebase";
+import { getApiControlConfig, resolveSerpApiKey } from "../telemetry/apiConfig";
 import { Env, SerpQuotaMeta } from "../types";
 
 export const SERP_MONTHLY_LIMIT = 30;
@@ -219,10 +220,12 @@ function buildMeta(
   state: QuotaDocState,
   ov: RtdbOverride,
   nowMs: number,
-  opts?: { usedLive?: boolean; cacheHit?: boolean },
+  opts?: { usedLive?: boolean; cacheHit?: boolean; baseMonth?: number; baseBurst?: number },
 ): SerpQuotaMeta {
-  const effectiveMonthLimit = ov.exempt ? 9999 : SERP_MONTHLY_LIMIT + ov.extraCredits;
-  const effectiveBurstLimit = ov.exempt || ov.bypassCooldown ? 999 : SERP_BURST_LIMIT + ov.extraBurst;
+  const baseMonth = opts?.baseMonth ?? SERP_MONTHLY_LIMIT;
+  const baseBurst = opts?.baseBurst ?? SERP_BURST_LIMIT;
+  const effectiveMonthLimit = ov.exempt ? 9999 : baseMonth + ov.extraCredits;
+  const effectiveBurstLimit = ov.exempt || ov.bypassCooldown ? 999 : baseBurst + ov.extraBurst;
   const cooldownActive = !ov.exempt && !ov.bypassCooldown && state.cooldownUntilMs > nowMs;
 
   const retryAfterSec =
@@ -404,11 +407,12 @@ function evaluateLimits(
   cur: QuotaDocState,
   ov: RtdbOverride,
   nowMs: number,
+  baseMonth = SERP_MONTHLY_LIMIT,
 ): SerpQuotaMeta["reason"] {
   if (ov.exempt) {
     return cur.hourUsed >= EXEMPT_HOURLY_CAP ? "loop_guard" : "ok";
   }
-  if (cur.monthUsed >= SERP_MONTHLY_LIMIT + ov.extraCredits) {
+  if (cur.monthUsed >= baseMonth + ov.extraCredits) {
     return "monthly_limit";
   }
   if (!ov.bypassCooldown && cur.cooldownUntilMs > nowMs) {
@@ -421,8 +425,9 @@ function advanceUsage(
   cur: QuotaDocState,
   ov: RtdbOverride,
   nowMs: number,
+  baseBurst = SERP_BURST_LIMIT,
 ): QuotaDocState {
-  const effBurst = SERP_BURST_LIMIT + ov.extraBurst;
+  const effBurst = baseBurst + ov.extraBurst;
   const nextBurst = ov.exempt || ov.bypassCooldown ? 0 : cur.burstUsed + 1;
   const triggersCooldown = !ov.exempt && !ov.bypassCooldown && nextBurst >= effBurst;
   return {
@@ -435,8 +440,28 @@ function advanceUsage(
   };
 }
 
+async function recordCacheHitToRtdb(request: Request, env: Env): Promise<void> {
+  const sa = parseServiceAccount(env);
+  if (!sa) return;
+  const token = await getAccessToken(sa);
+  if (!token) return;
+  const { ipKey, username } = await deriveUserIdentity(request, env);
+  const url = `${resolveDbUrl(env)}/clearstep/serpapiUsage/${encodeURIComponent(ipKey)}.json`;
+  const prev = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(2500) })
+    .then((r) => (r.ok ? r.json() : null))
+    .catch(() => null) as { cacheHits?: number } | null;
+  const nextHits = (Number(prev?.cacheHits ?? 0) || 0) + 1;
+  await fetch(url, {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ username, cacheHits: nextHits, updatedAtMs: Date.now() }),
+    signal: AbortSignal.timeout(2500),
+  }).catch(() => undefined);
+}
+
 export async function getSerpQuotaStatus(request: Request, env: Env): Promise<SerpQuotaMeta> {
-  const configured = Boolean((env.SERPAPI_API_KEY ?? "").trim());
+  const apiCfg = await getApiControlConfig(env);
+  const configured = Boolean(resolveSerpApiKey(env, apiCfg));
   const nowMs = Date.now();
   const { ipKey, ipAddress } = await deriveUserIdentity(request, env);
 
@@ -460,24 +485,23 @@ export async function getSerpQuotaStatus(request: Request, env: Env): Promise<Se
   }
 
   const state = normalizeState(raw, ov, nowMs);
-  if (!configured) return buildMeta(false, false, "not_configured", state, ov, nowMs);
-  const verdict = evaluateLimits(state, ov, nowMs);
-  return buildMeta(true, verdict === "ok", verdict, state, ov, nowMs);
+  if (!configured) return buildMeta(false, false, "not_configured", state, ov, nowMs, { baseMonth: apiCfg.serpapiMonthlyLimit, baseBurst: apiCfg.serpapiBurstLimit });
+  const verdict = evaluateLimits(state, ov, nowMs, apiCfg.serpapiMonthlyLimit);
+  return buildMeta(true, verdict === "ok", verdict, state, ov, nowMs, { baseMonth: apiCfg.serpapiMonthlyLimit, baseBurst: apiCfg.serpapiBurstLimit });
 }
 
 /**
  * Atomically checks RTDB overrides + reserves 1 live SerpApi credit per salted IP hash.
- * Base policy: 30 uses / UTC month; after 5 uses, enforces a 3-hour cooldown.
- * Tamper-proof RTDB overrides (`/clearstep/serpapiOverrides/{ipKey}`) can grant
- * `exempt: true`, `bypassCooldown: true`, `extraCredits`, `extraBurst`, or `resetCooldownBeforeMs`.
+ * Base limits follow live RTDB `/clearstep/apiConfig` (default: 30/mo, 5 burst -> 3h cooldown).
  */
 export async function reserveSerpQuota(request: Request, env: Env): Promise<SerpQuotaMeta> {
-  const configured = Boolean((env.SERPAPI_API_KEY ?? "").trim());
+  const apiCfg = await getApiControlConfig(env);
+  const configured = Boolean(resolveSerpApiKey(env, apiCfg));
   const { ipKey, ipAddress, username } = await deriveUserIdentity(request, env);
 
   if (!configured) {
     const empty = normalizeState(memoryStore.get(ipKey) ?? null, EMPTY_OVERRIDE, Date.now());
-    return buildMeta(false, false, "not_configured", empty, EMPTY_OVERRIDE, Date.now());
+    return buildMeta(false, false, "not_configured", empty, EMPTY_OVERRIDE, Date.now(), { baseMonth: apiCfg.serpapiMonthlyLimit, baseBurst: apiCfg.serpapiBurstLimit });
   }
 
   return withKeyLock(ipKey, async () => {
@@ -485,8 +509,8 @@ export async function reserveSerpQuota(request: Request, env: Env): Promise<Serp
     const token = sa ? await getAccessToken(sa) : null;
     const projectId = sa ? resolveFirebaseProjectId(env, sa) : "";
     const ov = await loadRtdbOverride(ipKey, ipAddress, env, token, Date.now());
-    const effMonth = ov.exempt ? 9999 : SERP_MONTHLY_LIMIT + ov.extraCredits;
-    const effBurst = ov.exempt || ov.bypassCooldown ? 999 : SERP_BURST_LIMIT + ov.extraBurst;
+    const effMonth = ov.exempt ? 9999 : apiCfg.serpapiMonthlyLimit + ov.extraCredits;
+    const effBurst = ov.exempt || ov.bypassCooldown ? 999 : apiCfg.serpapiBurstLimit + ov.extraBurst;
 
     if (sa && token) {
       for (let attempt = 0; attempt < 2; attempt++) {
@@ -495,13 +519,13 @@ export async function reserveSerpQuota(request: Request, env: Env): Promise<Serp
         if (!fsRead.ok) break;
 
         const cur = normalizeState(fsRead.state, ov, nowMs);
-        const verdict = evaluateLimits(cur, ov, nowMs);
+        const verdict = evaluateLimits(cur, ov, nowMs, apiCfg.serpapiMonthlyLimit);
         if (verdict !== "ok") {
           memoryStore.set(ipKey, cur);
-          return buildMeta(true, false, verdict, cur, ov, nowMs);
+          return buildMeta(true, false, verdict, cur, ov, nowMs, { baseMonth: apiCfg.serpapiMonthlyLimit, baseBurst: apiCfg.serpapiBurstLimit });
         }
 
-        const next = advanceUsage(cur, ov, nowMs);
+        const next = advanceUsage(cur, ov, nowMs, apiCfg.serpapiBurstLimit);
         const fsWrite = await writeFsQuota(
           projectId,
           token,
@@ -517,7 +541,7 @@ export async function reserveSerpQuota(request: Request, env: Env): Promise<Serp
           next.updateTime = fsWrite.updateTime;
           memoryStore.set(ipKey, next);
           await mirrorUsageToRtdb(env, token, ipKey, username, next, effMonth, effBurst, ov.exempt);
-          return buildMeta(true, true, "ok", next, ov, nowMs, { usedLive: true, cacheHit: false });
+          return buildMeta(true, true, "ok", next, ov, nowMs, { usedLive: true, cacheHit: false, baseMonth: apiCfg.serpapiMonthlyLimit, baseBurst: apiCfg.serpapiBurstLimit });
         }
         if (!fsWrite.conflict) break;
       }
@@ -526,13 +550,13 @@ export async function reserveSerpQuota(request: Request, env: Env): Promise<Serp
     // Isolate memory fallback if Firestore is temporarily unreachable (fail-closed against abuse).
     const nowMs = Date.now();
     const cur = normalizeState(memoryStore.get(ipKey) ?? null, ov, nowMs);
-    const verdict = evaluateLimits(cur, ov, nowMs);
+    const verdict = evaluateLimits(cur, ov, nowMs, apiCfg.serpapiMonthlyLimit);
     if (verdict !== "ok") {
-      return buildMeta(true, false, verdict, cur, ov, nowMs);
+      return buildMeta(true, false, verdict, cur, ov, nowMs, { baseMonth: apiCfg.serpapiMonthlyLimit, baseBurst: apiCfg.serpapiBurstLimit });
     }
-    const next = advanceUsage(cur, ov, nowMs);
+    const next = advanceUsage(cur, ov, nowMs, apiCfg.serpapiBurstLimit);
     memoryStore.set(ipKey, next);
-    return buildMeta(true, true, "ok", next, ov, nowMs, { usedLive: true, cacheHit: false });
+    return buildMeta(true, true, "ok", next, ov, nowMs, { usedLive: true, cacheHit: false, baseMonth: apiCfg.serpapiMonthlyLimit, baseBurst: apiCfg.serpapiBurstLimit });
   });
 }
 
@@ -622,6 +646,7 @@ export function createSerpQuotaContext(request: Request, env: Env) {
       if (lastMeta && lastMeta.usedLive) return;
       const status = await getSerpQuotaStatus(request, env);
       lastMeta = { ...status, cacheHit: true, usedLive: false };
+      await recordCacheHitToRtdb(request, env).catch(() => undefined);
     },
     peekMeta: (): SerpQuotaMeta | null => lastMeta,
   };

@@ -5,7 +5,14 @@ import {
   SourceRef,
 } from "../types";
 import { CorpusFilterOptions, searchLocalCorpus } from "./bm25";
-import { resolveBrandToGeneric } from "./serpapi";
+import {
+  extractLabelBullets,
+  extractPurposeChips,
+  findPlainDrugProfile,
+  normalizeInternationalDrugName,
+  stripFdaSectionHeader,
+} from "./plainDrugMap";
+import { fetchMedicineGoogleOverview, MedicineGoogleOverview, resolveBrandToGeneric } from "./serpapi";
 import { SerpQuotaContext } from "./serpapiQuota";
 
 const FETCH_TIMEOUT_MS = 5000;
@@ -307,6 +314,16 @@ export async function fetchDailyMed(
 const EVENT_NOISE = new Set([
   "DRUG INEFFECTIVE", "OFF LABEL USE", "PRODUCT USE IN UNAPPROVED INDICATION",
   "NO ADVERSE EVENT", "PRODUCT DOSE OMISSION ISSUE", "WRONG TECHNIQUE IN PRODUCT USAGE PROCESS",
+  "DRUG INTERACTION", "DRUG LEVEL INCREASED", "DRUG LEVEL DECREASED", "DRUG LEVEL ABOVE THERAPEUTIC",
+  "CONDITION AGGRAVATED", "THERAPEUTIC RESPONSE UNEXPECTED", "THERAPEUTIC RESPONSE DECREASED",
+  "THERAPEUTIC PRODUCT EFFECT DECREASED", "MEDICATION ERROR", "INAPPROPRIATE SCHEDULE OF PRODUCT ADMINISTRATION",
+  "WRONG DRUG ADMINISTERED", "OVERDOSE", "ACCIDENTAL OVERDOSE", "INTENTIONAL OVERDOSE",
+  "INTENTIONAL PRODUCT MISUSE", "PRODUCT QUALITY ISSUE", "PRODUCT AVAILABILITY ISSUE",
+  "CONTRAINDICATION", "EXPOSURE DURING PREGNANCY", "MATERNAL EXPOSURE DURING PREGNANCY",
+  "PREGNANCY", "HOSPITALISATION", "DEATH", "COMPLETED SUICIDE", "PRODUCT USE ISSUE",
+  "INCORRECT DOSE ADMINISTERED", "UNDERDOSE", "EXTRA DOSE ADMINISTERED",
+  "INTERCHANGE OF VACCINE PRODUCTS", "UNEVOLVABLE", "TOXICITY TO VARIOUS AGENTS",
+  "GENERAL PHYSICAL HEALTH DETERIORATION", "FALL", "DEVICE ISSUE", "LABELLED DRUG-DRUG INTERACTION MEDICATION ERROR",
 ]);
 
 export async function fetchOpenFdaEvents(
@@ -392,18 +409,61 @@ function extractIngredientsFromText(text: string): string[] {
   return KNOWN_ACTIVE_INGREDIENTS.filter((ing) => new RegExp(`\\b${ing}\\b`).test(lower));
 }
 
+export async function fetchOpenFdaEventBars(
+  drugName: string,
+): Promise<Array<{ term: string; count: number; pct: number }>> {
+  const clean = drugName.trim().replace(/[^a-zA-Z0-9 -]/g, "").slice(0, 40);
+  if (!clean) return [];
+  try {
+    const url = `https://api.fda.gov/drug/event.json?search=patient.drug.medicinalproduct:${encodeURIComponent(clean)}&count=patient.reaction.reactionmeddrapt.exact&limit=10`;
+    const raw = await cachedTextFetch(url, 60 * 60 * 24);
+    const json = JSON.parse(raw) as {
+      results?: Array<{ term?: string; count?: number }>;
+    };
+    const filtered = (json.results ?? [])
+      .filter((r) => r.term && Number(r.count ?? 0) > 0 && !EVENT_NOISE.has(r.term.toUpperCase()))
+      .slice(0, 4);
+    if (filtered.length === 0) return [];
+    const maxCount = Math.max(...filtered.map((r) => Number(r.count ?? 1)), 1);
+    return filtered.map((r) => {
+      const count = Number(r.count ?? 0);
+      const pretty = r.term!
+        .toLowerCase()
+        .replace(/^\w/, (c) => c.toUpperCase());
+      return {
+        term: pretty.slice(0, 32),
+        count,
+        pct: Math.max(12, Math.round((count / maxCount) * 100)),
+      };
+    });
+  } catch {
+    return [];
+  }
+}
+
 export async function lookupSingleDrug(
   rawName: string,
   env?: Env,
   serpCtx?: SerpQuotaContext,
+  includeGoogleOverview = false,
 ): Promise<{
   item: GenericRxItem;
   ingredients: Array<{ name: string; rxcui: string }>;
   fdaSource?: Omit<SourceRef, "id">;
   rxSource?: Omit<SourceRef, "id">;
+  overviewRefs?: Array<Omit<SourceRef, "id">>;
 }> {
   const cleanName = rawName.trim().slice(0, 60);
-  const encoded = encodeURIComponent(cleanName);
+  const normalizedLookup = normalizeInternationalDrugName(cleanName);
+  const encoded = encodeURIComponent(normalizedLookup);
+
+  // Kick off cached SerpApi Google Overview in parallel for single-medicine scans
+  const overviewPromise: Promise<MedicineGoogleOverview | null> =
+    includeGoogleOverview && env && serpCtx
+      ? fetchMedicineGoogleOverview(cleanName, env, serpCtx)
+          .then((res) => res.overview)
+          .catch(() => null)
+      : Promise.resolve(null);
 
   let rxcui: string | null = null;
   let genericName = cleanName;
@@ -439,11 +499,19 @@ export async function lookupSingleDrug(
     rxcui = idData.idGroup?.rxnormId?.[0] ?? null;
 
     if (!rxcui) {
-      const approxUrl = `https://rxnav.nlm.nih.gov/REST/approximateTerm.json?term=${encoded}&maxEntries=2`;
+      const approxUrl = `https://rxnav.nlm.nih.gov/REST/approximateTerm.json?term=${encoded}&maxEntries=3`;
       const approxData = JSON.parse(await cachedTextFetch(approxUrl, 60 * 60 * 24)) as {
-        approximateGroup?: { candidate?: Array<{ rxcui?: string }> };
+        approximateGroup?: { candidate?: Array<{ rxcui?: string; score?: string; name?: string }> };
       };
-      rxcui = approxData.approximateGroup?.candidate?.[0]?.rxcui ?? null;
+      const best = approxData.approximateGroup?.candidate?.[0];
+      const bestScore = Number(best?.score ?? 0);
+      const qLow = normalizedLookup.toLowerCase().replace(/[^a-z]/g, "");
+      const nLow = (best?.name ?? "").toLowerCase().replace(/[^a-z]/g, "");
+      // Safety gate: NEVER silently map garbage/ambiguous OCR text to an unrelated drug (e.g. Cyclopentolate)!
+      const prefixOk = qLow.length >= 4 && (!nLow || nLow.includes(qLow.slice(0, 4)) || qLow.includes(nLow.slice(0, 4)));
+      if (best?.rxcui && bestScore >= 45 && prefixOk) {
+        rxcui = best.rxcui;
+      }
     }
 
     if (rxcui) {
@@ -466,7 +534,12 @@ export async function lookupSingleDrug(
     }
 
     if (!rxcui && env && serpCtx) {
-      const resolvedGeneric = await resolveBrandToGeneric(cleanName, env, serpCtx).catch(() => null);
+      const ovForSalt = includeGoogleOverview ? await overviewPromise : null;
+      const resolvedGeneric =
+        ovForSalt?.resolvedGeneric ??
+        (!includeGoogleOverview
+          ? await resolveBrandToGeneric(cleanName, env, serpCtx).catch(() => null)
+          : null);
       if (resolvedGeneric) {
         genericName = resolvedGeneric;
         const gEnc = encodeURIComponent(resolvedGeneric);
@@ -474,6 +547,7 @@ export async function lookupSingleDrug(
           idGroup?: { rxnormId?: string[] };
         };
         rxcui = gData.idGroup?.rxnormId?.[0] ?? null;
+        if (rxcui) await collectIngredientsFromRxcui(rxcui).catch(() => undefined);
       }
     }
 
@@ -493,6 +567,10 @@ export async function lookupSingleDrug(
 
   let drugClass = "";
   let warnings: string[] = [];
+  let doNotUseRaw: string[] = [];
+  let stopUseRaw: string[] = [];
+  let purposeRaw: string[] = [];
+  let usageText = "";
   let boxedWarning: string | null = null;
   let labelVerified = false;
   let fdaSource: Omit<SourceRef, "id"> | undefined;
@@ -505,8 +583,13 @@ export async function lookupSingleDrug(
       results?: Array<{
         openfda?: { pharm_class_epc?: string[]; generic_name?: string[]; substance_name?: string[] };
         warnings?: string[];
+        warnings_and_cautions?: string[];
+        general_precautions?: string[];
+        precautions?: string[];
         boxed_warning?: string[];
         do_not_use?: string[];
+        stop_use?: string[];
+        purpose?: string[];
         active_ingredient?: string[];
         indications_and_usage?: string[];
       }>;
@@ -514,7 +597,10 @@ export async function lookupSingleDrug(
   };
 
   try {
-    let fdaJson = await tryOpenFda("openfda.brand_name", cleanName).catch(() => null);
+    let fdaJson = await tryOpenFda("openfda.generic_name", normalizedLookup).catch(() => null);
+    if (!fdaJson?.results?.length) {
+      fdaJson = await tryOpenFda("openfda.brand_name", cleanName).catch(() => null);
+    }
     if (!fdaJson?.results?.length) {
       fdaJson = await tryOpenFda("openfda.generic_name", genericName.split(" / ")[0]).catch(() => null);
     }
@@ -523,9 +609,15 @@ export async function lookupSingleDrug(
       labelVerified = true;
       drugClass = label.openfda?.pharm_class_epc?.[0] ?? "";
       boxedWarning = label.boxed_warning?.[0]?.slice(0, 260) ?? null;
+      doNotUseRaw = label.do_not_use ?? [];
+      stopUseRaw = label.stop_use ?? [];
+      purposeRaw = label.purpose ?? [];
+      usageText = stripFdaSectionHeader(label.indications_and_usage?.[0] ?? "").slice(0, 300);
       warnings = [
-        ...(label.do_not_use ?? []).slice(0, 1),
+        ...doNotUseRaw.slice(0, 1),
         ...(label.warnings ?? []).slice(0, 1),
+        ...(label.warnings_and_cautions ?? []).slice(0, 1),
+        ...(label.precautions ?? label.general_precautions ?? []).slice(0, 1),
       ]
         .map((w) => w.replace(/\s+/g, " ").trim().slice(0, 260))
         .filter(Boolean);
@@ -547,11 +639,10 @@ export async function lookupSingleDrug(
         }
       }
 
-      const usage = label.indications_and_usage?.[0]?.replace(/\s+/g, " ").trim().slice(0, 300) ?? "";
       fdaSource = {
         organization: "openFDA Drug Label",
         title: `${cleanName} — Official FDA Label Excerpt`,
-        excerpt: (boxedWarning ?? warnings[0] ?? usage ?? "Official public-domain SPL labeling retrieved.").slice(0, 420),
+        excerpt: (boxedWarning ?? warnings[0] ?? usageText ?? "Official public-domain SPL labeling retrieved.").slice(0, 420),
         url: "https://open.fda.gov/apis/drug/label/",
         status: "200 OK",
         isOffline: false,
@@ -561,21 +652,132 @@ export async function lookupSingleDrug(
     // openFDA unavailable — do not guess label warnings
   }
 
+  // Await Google Search Overview JSON (already running in parallel; cached 24h edge-side)
+  const googleOverview = await overviewPromise;
+
+  // Real top-reported adverse-event counts from free openFDA Events API (zero LLM!)
+  const eventLookupKey =
+    genericName.split(" / ")[0] ||
+    googleOverview?.resolvedGeneric ||
+    normalizedLookup;
+  // Strip regulatory / duplicate-sounding terms after fetching so bars stay clean and user-friendly
+  const sideEffectBarsRaw = await fetchOpenFdaEventBars(eventLookupKey);
+  const sideEffectBars = sideEffectBarsRaw.filter(
+    (b) => !/\b(?:interaction|drug level|therapeutic|medication error|overdose|product|issue|schedule|misuse|off label|ineffective|hospitalisation|death|pregnancy)\b/i.test(b.term),
+  );
+
+  // Deterministic plain-English OTC dictionary fallback when Google Overview or FDA is missing a section
+  const plain = findPlainDrugProfile([
+    genericName,
+    googleOverview?.resolvedGeneric ?? "",
+    normalizedLookup,
+    cleanName,
+  ]);
+  const fdaKeyWarnings = extractLabelBullets([...doNotUseRaw, ...warnings], 3);
+  const fdaStopWarnings = extractLabelBullets([...(boxedWarning ? [boxedWarning] : []), ...stopUseRaw], 2);
+  const fdaPurposeChips = extractPurposeChips(purposeRaw);
+  const purposeText = purposeRaw.join(", ").replace(/\s+/g, " ").trim().slice(0, 120);
+
+  const overviewUsable = Boolean(
+    googleOverview &&
+      (googleOverview.howItWorks ||
+        googleOverview.whatForChips.length > 0 ||
+        googleOverview.commonSideEffects.length > 0 ||
+        googleOverview.keyWarnings.length > 0 ||
+        googleOverview.stopWarnings.length > 0),
+  );
+
+  const mergedWhatFor =
+    googleOverview && googleOverview.whatForChips.length > 0
+      ? googleOverview.whatForChips
+      : plain?.whatForChips ?? (fdaPurposeChips.length > 0 ? fdaPurposeChips : []);
+
+  const ovHowLooksLikeOnset = Boolean(
+    googleOverview?.howItWorks &&
+      /^(?:typically|usually)?\s*(?:starts?|begins?|works?)\s+(?:to\s+work\s+|working\s+)?within/i.test(googleOverview.howItWorks) &&
+      !/\b(?:blocks?|inhibits?|reduces?|signals?|enzyme|chemical|prostaglandin|receptor|acid|brain|nerve)\b/i.test(googleOverview.howItWorks),
+  );
+  const mergedHowItWorks =
+    (googleOverview?.howItWorks && !ovHowLooksLikeOnset ? googleOverview.howItWorks : "") ||
+    plain?.howItWorks ||
+    googleOverview?.howItWorks ||
+    (usageText
+      ? usageText.slice(0, 145)
+      : drugClass
+        ? `Drug class: ${drugClass}. Check the box for exact use.`
+        : rxcui || labelVerified
+          ? ""
+          : `We couldn't confidently match "${cleanName}". Tap Back and enter the generic active ingredient printed on the box.`);
+
+  const mergedEffectStarts = googleOverview?.effectStarts ?? plain?.effectStarts ?? null;
+
+  const mergedKeyWarnings =
+    googleOverview && googleOverview.keyWarnings.length >= 2
+      ? googleOverview.keyWarnings
+      : plain?.keyWarnings?.length
+        ? plain.keyWarnings
+        : googleOverview?.keyWarnings.length
+          ? googleOverview.keyWarnings
+          : fdaKeyWarnings;
+
+  const mergedStopWarnings =
+    googleOverview && googleOverview.stopWarnings.length > 0
+      ? googleOverview.stopWarnings
+      : plain?.stopWarnings ?? fdaStopWarnings;
+
+  const overviewRefs: Array<Omit<SourceRef, "id">> = (googleOverview?.overviewSources ?? []).map((src) => ({
+    organization: src.host,
+    title: src.title,
+    excerpt: "Cited medical reference retrieved for this medicine overview.",
+    url: src.url,
+    status: "200 OK",
+    isOffline: false,
+  }));
+
+  const resolvedDisplayGeneric =
+    genericName === cleanName && normalizedLookup !== cleanName
+      ? normalizedLookup
+      : genericName === cleanName && googleOverview?.resolvedGeneric
+        ? googleOverview.resolvedGeneric
+        : genericName;
+
   return {
     item: {
       queryName: cleanName,
-      genericName,
+      genericName: resolvedDisplayGeneric,
       rxcui,
-      drugClass: drugClass || (labelVerified ? "Verified drug label" : "RxNorm lookup pending"),
+      drugClass:
+        plain?.plainClass ||
+        googleOverview?.overviewClass ||
+        drugClass ||
+        (labelVerified ? "Verified drug label" : overviewUsable ? "Verified medicine reference" : "RxNorm lookup pending"),
       warnings,
       boxedWarning,
       labelVerified,
-      sourceUrl: "https://www.nlm.nih.gov/research/umls/rxnorm/index.html",
-      status: rxcui || labelVerified ? "found" : "unavailable",
+      sourceUrl: googleOverview?.overviewSources?.[0]?.url ?? "https://www.nlm.nih.gov/research/umls/rxnorm/index.html",
+      status: rxcui || labelVerified || overviewUsable ? "found" : "unavailable",
+      plainClass:
+        plain?.plainClass ||
+        googleOverview?.overviewClass ||
+        drugClass ||
+        (labelVerified ? "Official Drug Label" : overviewUsable ? "Medicine Reference" : "Not Found in RxNorm"),
+      whatForChips: mergedWhatFor,
+      howItWorks: mergedHowItWorks,
+      effectStarts: mergedEffectStarts,
+      sideEffectBars,
+      commonSideEffects: googleOverview?.commonSideEffects ?? [],
+      keyWarnings: mergedKeyWarnings,
+      stopWarnings: mergedStopWarnings,
+      isPlainCurated: Boolean(plain),
+      purposeText,
+      overviewSource: overviewUsable ? "structured_overview" : "fda_rxnorm_template",
+      overviewSummary: googleOverview?.overviewSummary ?? "",
+      overviewSources: googleOverview?.overviewSources ?? [],
     },
     ingredients,
     rxSource,
     fdaSource,
+    overviewRefs,
   };
 }
 
@@ -583,6 +785,7 @@ export async function runMedicineCheck(
   names: string[],
   env?: Env,
   serpCtx?: SerpQuotaContext,
+  includeGoogleOverview = false,
 ): Promise<{
   items: GenericRxItem[];
   duplicates: DuplicateIngredientWarning[];
@@ -591,7 +794,9 @@ export async function runMedicineCheck(
   unavailableSources: string[];
 }> {
   const cleaned = Array.from(new Set(names.map((n) => n.trim()).filter(Boolean))).slice(0, 5);
-  const settled = await Promise.allSettled(cleaned.map((n) => lookupSingleDrug(n, env, serpCtx)));
+  const settled = await Promise.allSettled(
+    cleaned.map((n) => lookupSingleDrug(n, env, serpCtx, includeGoogleOverview && cleaned.length === 1)),
+  );
 
   const items: GenericRxItem[] = [];
   const rawSources: Array<Omit<SourceRef, "id">> = [];
@@ -604,11 +809,12 @@ export async function runMedicineCheck(
       unavailableSources.push(cleaned[i]);
       continue;
     }
-    const { item, ingredients, rxSource, fdaSource } = s.value;
+    const { item, ingredients, rxSource, fdaSource, overviewRefs } = s.value;
     items.push(item);
     if (item.status === "unavailable") unavailableSources.push(item.queryName);
     if (rxSource) rawSources.push(rxSource);
     if (fdaSource) rawSources.push(fdaSource);
+    if (overviewRefs?.length) rawSources.push(...overviewRefs);
 
     const seenInThisDrug = new Set<string>();
     for (const ing of ingredients) {

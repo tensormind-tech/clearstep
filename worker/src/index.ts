@@ -8,8 +8,12 @@ import { FollowupChatSchema, handleFollowupChat } from "./pipeline/followup";
 import { runTriagePipeline, TriageRequestSchema } from "./pipeline/orchestrate";
 import { QuizAnalyzeRequestSchema, runQuizAnalysis } from "./pipeline/quizAnalyze";
 import { handleUrgentExplain, UrgentExplainSchema } from "./pipeline/urgentExplain";
+import { checkIpBan } from "./telemetry/bans";
+import { getApiControlConfig } from "./telemetry/apiConfig";
+import { handleDataRemovalRequest } from "./telemetry/dataRequests";
+import { handleDownloadApk, handleDownloadRequest, handleDownloadVerify, resolveApkRelease } from "./telemetry/downloads";
 import { ALLOWED_LANDING_EVENTS, ALLOWED_SECTIONS, logApiEvent, logLandingEvent, logSectionDwell } from "./telemetry/firebase";
-import { fetchClearStepAppStatus } from "./telemetry/remoteConfig";
+import { fetchClearStepAppStatus, fetchClearStepSiteStatus } from "./telemetry/remoteConfig";
 import { Env } from "./types";
 import { z } from "zod";
 
@@ -77,6 +81,38 @@ function logEvent(fields: Record<string, unknown>) {
 // Lightweight per-isolate 30s cooldown on fresh /api/triage calls (never persisted, zero PII).
 const TRIAGE_COOLDOWN_MS = 30_000;
 const lastTriageByIp = new Map<string, number>();
+
+// Sliding-window anti-spam guard on /api/medicine (never logs drug names; respects Dashboard apiConfig).
+const medHitsByIp = new Map<string, { timestamps: number[]; lastQueryAtMs: number; lastQueryKey: string }>();
+
+function checkMedicineRateLimit(
+  request: Request,
+  queryKey: string,
+  maxPerMin: number,
+  gapSec: number,
+): number {
+  const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
+  if (ip === "unknown") return 0;
+  const now = Date.now();
+  if (medHitsByIp.size > 500) medHitsByIp.clear();
+  const entry = medHitsByIp.get(ip) ?? { timestamps: [], lastQueryAtMs: 0, lastQueryKey: "" };
+  // Allow instant repeat of exact same cached medicine query without triggering cooldown
+  const isRepeat = entry.lastQueryKey === queryKey && now - entry.lastQueryAtMs < 60_000;
+  entry.timestamps = entry.timestamps.filter((ts) => now - ts < 60_000);
+  if (!isRepeat && gapSec > 0 && entry.lastQueryAtMs > 0) {
+    const waitGap = gapSec * 1000 - (now - entry.lastQueryAtMs);
+    if (waitGap > 0) return Math.ceil(waitGap / 1000);
+  }
+  if (!isRepeat && entry.timestamps.length >= maxPerMin) {
+    const oldest = entry.timestamps[0] ?? now;
+    return Math.max(1, Math.ceil((60_000 - (now - oldest)) / 1000));
+  }
+  entry.timestamps.push(now);
+  entry.lastQueryAtMs = now;
+  entry.lastQueryKey = queryKey;
+  medHitsByIp.set(ip, entry);
+  return 0;
+}
 
 function checkTriageCooldown(request: Request): number {
   const ip = request.headers.get("CF-Connecting-IP") ?? "unknown";
@@ -148,6 +184,56 @@ export default {
           status: 200,
           headers: { ...SECURITY_HEADERS, "Cache-Control": "no-store" },
         });
+      }
+
+      if (url.pathname === "/api/site-status" && request.method === "GET") {
+        const forceFresh = url.searchParams.get("refresh") === "1";
+        const sitePayload = await fetchClearStepSiteStatus(env, forceFresh);
+        return new Response(JSON.stringify(sitePayload), {
+          status: 200,
+          headers: { ...SECURITY_HEADERS, "Cache-Control": "no-store" },
+        });
+      }
+
+      if (url.pathname === "/api/download-request" && request.method === "POST") {
+        return await handleDownloadRequest(request, env, edgeMeta.countryCode, edgeMeta.countryName, SECURITY_HEADERS);
+      }
+
+      if (url.pathname === "/api/download-verify" && request.method === "POST") {
+        return await handleDownloadVerify(request, env, edgeMeta.countryCode, edgeMeta.countryName, SECURITY_HEADERS);
+      }
+
+      if (url.pathname === "/api/download-apk" && request.method === "GET") {
+        return await handleDownloadApk(request, env, edgeMeta.countryCode, edgeMeta.countryName, SECURITY_HEADERS);
+      }
+
+      if (url.pathname === "/api/data-removal-request" && request.method === "POST") {
+        return await handleDataRemovalRequest(request, env, edgeMeta.countryCode, edgeMeta.countryName, SECURITY_HEADERS, ctx);
+      }
+
+      // Global IP ban check for app API endpoints (scope: "all")
+      if (
+        url.pathname === "/api/triage" ||
+        url.pathname === "/api/quiz-analyze" ||
+        url.pathname === "/api/medicine" ||
+        url.pathname === "/api/nearby-care" ||
+        url.pathname === "/api/visual-guides" ||
+        url.pathname === "/api/followup" ||
+        url.pathname === "/api/urgent-explain"
+      ) {
+        const ban = await checkIpBan(request, env);
+        if (ban.banned && ban.scope === "all") {
+          recordOnce(403, { reason: "ip_banned", scope: ban.scope });
+          return jsonResponse(
+            {
+              ok: false,
+              blocked: true,
+              error: "Access from this network has been temporarily restricted.",
+              requestId,
+            },
+            403,
+          );
+        }
       }
 
       if (url.pathname === "/api/nearby-care" && request.method === "POST") {
@@ -266,11 +352,10 @@ export default {
 
       if (url.pathname === "/api/apk-check" && request.method === "GET") {
         const sourceLabel = (url.searchParams.get("source") ?? "landing").slice(0, 48);
-        const rawDownloadUrl = (env.APK_DOWNLOAD_URL ?? "").trim();
-        const isSafeHttps = rawDownloadUrl.startsWith("https://");
-        const available = isSafeHttps;
-        const version = (env.APK_VERSION ?? "1.0.0").trim() || "1.0.0";
-        const sha256 = (env.APK_SHA256 ?? "").trim();
+        const apkMeta = await resolveApkRelease(env, url.searchParams.get("refresh") === "1");
+        const available = apkMeta.available;
+        const version = apkMeta.version;
+        const sha256 = apkMeta.sha256;
 
         ctx.waitUntil(
           logLandingEvent(request, env, {
@@ -283,19 +368,21 @@ export default {
           }),
         );
 
+        // NEVER expose the APK download URL here — requires disclaimer agreement + Firebase email verification.
         return new Response(
           JSON.stringify({
             ok: true,
             available,
+            requiresVerification: true,
             status: available ? "ready" : "coming_soon",
             securityCheck: "passed",
             version,
             minAndroid: "Android 7.0+ (API 24)",
             sha256: sha256 || null,
-            downloadUrl: available ? rawDownloadUrl : null,
+            downloadUrl: null,
             message: available
-              ? "Verified by ClearStep Cloudflare Worker. Safe to download."
-              : "Worker check passed — the signed Android APK has not been uploaded yet.",
+              ? "Release ready. Agree to the educational notice and verify your email to unlock download."
+              : "Release check passed — agree to the educational notice and verify your email to be ready when the signed APK goes live.",
             checkedAt: new Date().toISOString(),
             requestId,
           }),
@@ -363,21 +450,52 @@ export default {
           recordOnce(400, { reason: "missing_q" });
           return jsonResponse({ error: "Missing query parameter q" }, 400);
         }
+        const apiCfg = await getApiControlConfig(env);
         const names = rawQ.split(",").map((s) => s.trim()).filter(Boolean).slice(0, 5);
+        const waitSec = checkMedicineRateLimit(
+          request,
+          names.join(",").toLowerCase(),
+          apiCfg.medRateLimitPerMin,
+          apiCfg.medCooldownSec,
+        );
+        if (waitSec > 0) {
+          recordOnce(429, { reason: "med_rate_limit", retryAfterSec: waitSec });
+          return jsonResponse(
+            {
+              error: `Too many medicine lookups. Please wait ${waitSec}s and try again.`,
+              retryAfterSec: waitSec,
+              requestId,
+            },
+            429,
+          );
+        }
         const serpCtx = createSerpQuotaContext(request, env);
-        const result = await runMedicineCheck(names, env, serpCtx);
+        activeSerpCtx = serpCtx;
+        const useStructuredOverview = names.length === 1 && apiCfg.medOverviewEnabled && apiCfg.serpapiEnabled;
+        const result = await runMedicineCheck(names, env, serpCtx, useStructuredOverview);
+        const usedOverview = result.items.some((i) => i.overviewSource === "structured_overview");
         logEvent({
           requestId,
           route: "/api/medicine",
           count: names.length,
           duplicatesFound: result.duplicates.length,
+          overviewSource: usedOverview ? "structured_overview" : "fda_rxnorm_template",
           latencyMs: Date.now() - start,
         });
-        recordOnce(200, { count: names.length, duplicatesFound: result.duplicates.length, sourcesAvailable: result.sources.length });
+        recordOnce(200, {
+          count: names.length,
+          duplicatesFound: result.duplicates.length,
+          sourcesAvailable: result.sources.length,
+          overviewSource: usedOverview ? "structured_overview" : "fda_rxnorm_template",
+          cacheHit: serpCtx.peekMeta()?.cacheHit ?? false,
+          serpapiUsedLive: serpCtx.peekMeta()?.usedLive ?? false,
+        });
         return jsonResponse({
           ...result,
           serpapiMeta: serpCtx.peekMeta(),
-          attribution: "Source: RxNorm (NLM) & openFDA public domain drug labels.",
+          attribution: usedOverview
+            ? "Source: RxNorm (NLM), openFDA public domain drug labels & cited medical references."
+            : "Source: RxNorm (NLM) & openFDA public domain drug labels.",
         });
       }
 

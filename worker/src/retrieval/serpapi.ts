@@ -1,4 +1,5 @@
-import { Env, SerpQuotaMeta, SourceRef } from "../types";
+import { Env, OverviewSource, SerpQuotaMeta, SourceRef } from "../types";
+import { getApiControlConfig, resolveSerpApiKey } from "../telemetry/apiConfig";
 import { SerpQuotaContext } from "./serpapiQuota";
 
 const SERP_ENDPOINT = "https://serpapi.com/search.json";
@@ -65,10 +66,11 @@ async function serpCachedFetch(
   quotaCtx: SerpQuotaContext,
   skipQuotaCheck = false,
 ): Promise<SerpFetchOutcome> {
-  const apiKey = (env.SERPAPI_API_KEY ?? "").trim();
+  const apiCfg = await getApiControlConfig(env);
+  const apiKey = resolveSerpApiKey(env, apiCfg);
   if (!apiKey) {
     const status = await quotaCtx.getStatus();
-    return { data: null, cacheHit: false, quotaMeta: status, failedUpstream: false };
+    return { data: null, cacheHit: false, quotaMeta: { ...status, configured: false, allowed: false }, failedUpstream: false };
   }
 
   const normalizedParams = new URLSearchParams();
@@ -477,6 +479,640 @@ export async function fetchVisualGuides(
 
   return {
     images,
+    cacheHit: outcome.cacheHit,
+    quotaMeta: outcome.quotaMeta,
+    failedUpstream: false,
+  };
+}
+
+// =====================================================================
+// MEDICINE GOOGLE SEARCH OVERVIEW (SerpApi JSON -> Clean Structured Fields)
+// =====================================================================
+
+const CREDIBLE_MED_HOSTS = [
+  "medlineplus.gov",
+  "mayoclinic.org",
+  "nhs.uk",
+  "nih.gov",
+  "fda.gov",
+  "cdc.gov",
+  "who.int",
+  "clevelandclinic.org",
+  "hopkinsmedicine.org",
+  "bnf.nice.org.uk",
+  "drugs.com",
+  "webmd.com",
+  "healthline.com",
+  "rxlist.com",
+  "medscape.com",
+  "goodrx.com",
+];
+
+function medOrgLabelFromHost(host: string): string {
+  if (host.includes("drugs.com")) return "Drugs.com";
+  if (host.includes("webmd.com")) return "WebMD";
+  if (host.includes("healthline.com")) return "Healthline";
+  if (host.includes("rxlist.com")) return "RxList";
+  if (host.includes("medscape.com")) return "Medscape";
+  if (host.includes("goodrx.com")) return "GoodRx";
+  if (host.includes("fda.gov")) return "FDA";
+  if (host.includes("bnf.nice.org.uk")) return "NICE BNF";
+  return orgLabelFromHost(host);
+}
+
+export interface MedicineGoogleOverview {
+  overviewSummary: string;
+  overviewClass: string;
+  whatForChips: string[];
+  howItWorks: string;
+  effectStarts: string | null;
+  commonSideEffects: string[];
+  keyWarnings: string[];
+  stopWarnings: string[];
+  overviewSources: OverviewSource[];
+  resolvedGeneric: string | null;
+}
+
+type OverviewSection = "intro" | "uses" | "how" | "onset" | "side_effects" | "stop" | "warnings" | "other";
+
+const META_NOISE_RE =
+  /\b(?:informational purposes only|for medical advice,?\s*consult|not a substitute for professional|ai responses may include mistakes|learn more|show more|read more|see full|view sources)\b/i;
+
+const MEDICINE_SIGNAL_RE =
+  /\b(?:medication|medicine|drug|tablet|capsule|syrup|pain reliever|nsaid|analgesic|antibiotic|antihistamine|antacid|anti-inflammatory|fever|side effects?|active ingredient|dosage|prescription|over-the-counter|otc|treats?|used to treat|blocks?)\b/i;
+
+function cleanOverviewText(raw: string): string {
+  return raw
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\*\*([^*]+)\*\*/g, "$1")
+    .replace(/\*([^*]+)\*/g, "$1")
+    .replace(/`+/g, "")
+    .replace(/\[\d+(?:\s*,\s*\d+)*\]/g, "")
+    .replace(/^[•\-–—*]+\s*/, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function classifyHeading(text: string): OverviewSection | null {
+  const t = text.toLowerCase().trim();
+  if (!t || t.length > 90) return null;
+  if (/\b(?:when to stop|seek immediate|emergency|serious side effects?|severe side effects?|call a doctor|stop taking|stop use|red flags?)\b/.test(t)) return "stop";
+  if (/\b(?:common side effects?|side effects?|adverse effects?)\b/.test(t)) return "side_effects";
+  if (/\b(?:warning|precaution|who should avoid|do not use|interactions?|safety|contraindication|avoid)\b/.test(t)) return "warnings";
+  if (/\b(?:how fast|how long|onset|when it works|starts? working|duration)\b/.test(t)) return "onset";
+  if (/\b(?:how it works|mechanism|action|what it does)\b/.test(t)) return "how";
+  if (/\b(?:uses?|used for|what it is for|indications?|treats?|benefits?|common uses?)\b/.test(t)) return "uses";
+  if (/\b(?:overview|about|what is)\b/.test(t)) return "intro";
+  return null;
+}
+
+function trimSentence(text: string, maxLen: number): string {
+  const clean = cleanOverviewText(text).replace(/^[:;,\s]+/, "");
+  if (clean.length <= maxLen) return clean;
+  const slice = clean.slice(0, maxLen);
+  // Always prefer ending cleanly on a complete sentence period so text never breaks mid-phrase
+  const period = slice.lastIndexOf(". ");
+  if (period >= maxLen * 0.42) return slice.slice(0, period + 1).trim();
+  const semi = slice.lastIndexOf("; ");
+  if (semi >= maxLen * 0.52) return slice.slice(0, semi).trim() + ".";
+  const space = slice.lastIndexOf(" ");
+  return (space > 24 ? slice.slice(0, space) : slice).replace(/[,;:\s]+$/, "") + "…";
+}
+
+function simplifyWarningLine(raw: string, maxLen = 190): string {
+  // Drop dense clinical parenthetical terms like "(enteroliths)" or "(anaphylaxis)" while keeping plain wording
+  const plain = cleanOverviewText(raw).replace(/\s*\([a-zA-Z\-]{8,24}\)/g, "");
+  return trimSentence(plain, maxLen);
+}
+
+function shortenChip(raw: string): string {
+  const head = cleanOverviewText(raw)
+    .split(/[:–—()]/)[0]
+    .replace(/\b(?:such as|including|e\.g\.|and more|etc\.?)\b.*$/i, "")
+    .replace(/^(?:reliev(?:es?|ing)|reduc(?:es?|ing)|treat(?:s|ing)|helps?\s+(?:with|treat|relieve))\s+/i, "")
+    .replace(/[.;,()]+$/, "")
+    .trim();
+  if (head.length < 3 || head.length > 42) return "";
+  return head.charAt(0).toUpperCase() + head.slice(1);
+}
+
+/** Reject instructional sentences, warnings, or category labels masquerading as side-effect chips. */
+function isCleanSideEffectChip(chip: string): boolean {
+  if (chip.length < 3 || chip.length > 34) return false;
+  if (META_NOISE_RE.test(chip)) return false;
+  if (/\b(?:taking|take\s+with|food|water|milk|alcohol|smoking|pregnancy|pregnant|breastfeeding|liver\s+disease|kidney|doctor|pharmacist|usually|mild|common|serious|rare|severe|may\s+include|include|side\s+effect|if\s+you|seek|call|avoid|stop|more\s+likely|less\s+likely|these|this|some|most|your|organ|medical|conditions?|duplicate|dosing|overdose|interactions?|questions?|age|status|allergy|allergies|medications?|drugs?|warfarin|seizure|blood\s+thinners?|other\s+meds?|acetylcholine|histamine|serotonin|norepinephrine|dopamine|anticholinergic|receptors?|enzymes?|prostaglandin|pathway|mechanism)\b/i.test(chip)) {
+    return false;
+  }
+  return chip.split(/\s+/).length <= 4;
+}
+
+const ORPHAN_CHIP_WORDS = new Set([
+  "chronic", "acute", "mild", "moderate", "severe", "other", "general",
+  "short", "long", "various", "certain", "common", "relief", "issues",
+]);
+
+function isDuplicateChip(existing: string[], candidate: string): boolean {
+  const cLow = candidate.toLowerCase();
+  const cTokens = cLow.split(/\s+/).filter((w) => w.length >= 4);
+  return existing.some((e) => {
+    const eLow = e.toLowerCase();
+    if (eLow === cLow) return true;
+    if (cLow.length >= 6 && (eLow.includes(cLow) || cLow.includes(eLow))) return true;
+    const eTokens = eLow.split(/\s+/).filter((w) => w.length >= 4);
+    return cTokens.some((ct) => {
+      const stem = ct.slice(0, 6);
+      return stem.length >= 5 && eTokens.some((et) => et.startsWith(stem));
+    });
+  });
+}
+
+function pushUniqueChip(target: string[], candidate: string, limit: number) {
+  if (!candidate || target.length >= limit) return;
+  if (ORPHAN_CHIP_WORDS.has(candidate.toLowerCase())) return;
+  if (isDuplicateChip(target, candidate)) return;
+  target.push(candidate);
+}
+
+/** Reject pure section headings like "Serious side effects (seek immediate medical care)". */
+function isPureHeadingLine(text: string): boolean {
+  const t = cleanOverviewText(text);
+  if (t.length < 18) return true;
+  if (t.length <= 68 && /\b(?:serious side effects?|severe side effects?|common side effects?|when to stop|seek immediate medical|warnings?|precautions?|how it works|what it is used for)\b/i.test(t) && !/[.]/.test(t)) {
+    return true;
+  }
+  return false;
+}
+
+function pushUnique(target: string[], candidate: string, limit: number) {
+  if (!candidate || target.length >= limit) return;
+  const norm = candidate.toLowerCase();
+  if (target.some((t) => t.toLowerCase() === norm || (norm.length > 10 && t.toLowerCase().includes(norm)))) return;
+  target.push(candidate);
+}
+
+function extractChipsFromSentence(raw: string): string[] {
+  const clean = cleanOverviewText(raw);
+  const m = clean.match(/\b(?:used\s+(?:to\s+treat|for)|treats?|relieves?|reduces?|helps?\s+(?:with|relieve))\s+([^.]+)/i);
+  const body = m ? m[1] : clean;
+  return body
+    .split(/,|;|\bor\b|\band\b/gi)
+    .map((part) => shortenChip(part))
+    .filter((c) => c.length >= 3 && c.length <= 30 && !META_NOISE_RE.test(c));
+}
+
+function extractOnset(raw: string): string | null {
+  const clean = cleanOverviewText(raw);
+  const m = clean.match(
+    /\b(?:starts?\s+(?:to\s+work|working)|begins?\s+(?:to\s+work|working)|takes?\s+effect|works?\s+within|onset[^.]*?)\b[^.]{0,58}/i,
+  );
+  if (m) {
+    let val = m[0].trim().replace(/[.;,]+$/, "");
+    if (val.length >= 10 && val.length <= 72 && /\d|min|hour|hr|day|week/i.test(val)) {
+      if (/^work\s+within\b/i.test(val)) {
+        val = val.replace(/^work\s+within\b/i, "Starts working within");
+      }
+      return val.charAt(0).toUpperCase() + val.slice(1);
+    }
+  }
+  const timeMatch = clean.match(
+    /\b(?:within\s+|about\s+|usually\s+)?\d+\s*(?:to|–|-)?\s*\d*\s*(?:min(?:ute)?s?|hrs?|hours?|days?)\b(?:[^.]{0,28}(?:lasts?|duration|relief)[^.]{0,24})?/i,
+  );
+  if (timeMatch && /\b(?:work|effect|onset|relief|last|start|begin)\b/i.test(clean)) {
+    const val = timeMatch[0].trim().replace(/[.;,]+$/, "");
+    return val.charAt(0).toUpperCase() + val.slice(1);
+  }
+  return null;
+}
+
+function extractGenericSaltFromText(text: string): string | null {
+  const low = text.toLowerCase();
+  const matched = KNOWN_GENERIC_SALTS.filter((salt) =>
+    new RegExp(`\\b${salt.replace(/\s+/g, "\\s+")}\\b`, "i").test(low),
+  );
+  if (matched.length === 0) return null;
+  const first = matched[0];
+  return first === "paracetamol" ? "acetaminophen" : first;
+}
+
+function extractDrugClassFromText(text: string): string {
+  const clean = cleanOverviewText(text);
+  const m = clean.match(
+    /\b(?:is\s+(?:an?|the)\s+)([^.,;()]{4,52}?\b(?:nsaid|analgesic|pain reliever|antihistamine|antibiotic|antacid|proton pump inhibitor|ppi|beta blocker|ace inhibitor|statin|steroid|corticosteroid|bronchodilator|decongestant|antipyretic|anti-inflammatory|antidiarrheal|antiemetic|laxative|antidepressant|antidiabetic|medicine|medication)(?:\s*\([^)]{2,18}\))?)/i,
+  );
+  if (!m?.[1]) return "";
+  const val = m[1].trim();
+  if (val.length < 4 || val.length > 56) return "";
+  return val.charAt(0).toUpperCase() + val.slice(1);
+}
+
+interface RawAiBlock {
+  type?: unknown;
+  snippet?: unknown;
+  title?: unknown;
+  list?: unknown;
+  text_blocks?: unknown;
+}
+
+interface RawAiRef {
+  title?: unknown;
+  link?: unknown;
+  url?: unknown;
+  source?: unknown;
+}
+
+function parseOverviewSources(refs: unknown[], fallbackOrganic: unknown[]): OverviewSource[] {
+  const out: OverviewSource[] = [];
+  const seen = new Set<string>();
+
+  const tryAdd = (raw: RawAiRef) => {
+    if (out.length >= 3) return;
+    const url = (typeof raw.link === "string" ? raw.link : typeof raw.url === "string" ? raw.url : "").trim();
+    const host = hostMatchesAllowlist(url, CREDIBLE_MED_HOSTS);
+    if (!host || seen.has(host)) return;
+    seen.add(host);
+    const title = typeof raw.title === "string" && raw.title.trim()
+      ? cleanOverviewText(raw.title).slice(0, 80)
+      : medOrgLabelFromHost(host);
+    out.push({ title, url, host: medOrgLabelFromHost(host) });
+  };
+
+  for (const r of refs) {
+    if (r && typeof r === "object") tryAdd(r as RawAiRef);
+  }
+  if (out.length < 3) {
+    for (const r of fallbackOrganic) {
+      if (r && typeof r === "object") tryAdd(r as RawAiRef);
+    }
+  }
+  return out;
+}
+
+/**
+ * Fetches Google Search AI Overview JSON via SerpApi (`engine=google`, plus single
+ * `engine=google_ai_overview` follow-up when `page_token` is returned) and extracts
+ * ONLY clean structured medicine fields — NEVER raw AI blobs or raw JSON.
+ * Edge-cached for 24h so repeat lookups burn 0 SerpApi credits.
+ */
+export async function fetchMedicineGoogleOverview(
+  drugName: string,
+  env: Env,
+  quotaCtx: SerpQuotaContext,
+): Promise<{
+  overview: MedicineGoogleOverview | null;
+  cacheHit: boolean;
+  quotaMeta: SerpQuotaMeta;
+  failedUpstream: boolean;
+}> {
+  const cleanName = drugName
+    .replace(/[^\p{L}\p{N}\s\-+/]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 48);
+
+  if (cleanName.length < 3 || !/[a-zA-Z]{3,}/.test(cleanName)) {
+    return {
+      overview: null,
+      cacheHit: false,
+      quotaMeta: await quotaCtx.getStatus(),
+      failedUpstream: false,
+    };
+  }
+
+  const outcome = await serpCachedFetch(
+    "med-overview",
+    {
+      engine: "google",
+      q: `${cleanName} medicine uses how it works side effects warnings`,
+      hl: "en",
+      safe: "active",
+    },
+    60 * 60 * 24, // 24h edge cache
+    env,
+    quotaCtx,
+  );
+
+  if (!outcome.data) {
+    return {
+      overview: null,
+      cacheHit: outcome.cacheHit,
+      quotaMeta: outcome.quotaMeta,
+      failedUpstream: outcome.failedUpstream,
+    };
+  }
+
+  let aiObj = (outcome.data.ai_overview && typeof outcome.data.ai_overview === "object"
+    ? outcome.data.ai_overview
+    : null) as {
+      text_blocks?: unknown;
+      page_token?: unknown;
+      references?: unknown;
+    } | null;
+
+  let textBlocks = Array.isArray(aiObj?.text_blocks) ? (aiObj!.text_blocks as RawAiBlock[]) : [];
+  let references = Array.isArray(aiObj?.references) ? aiObj!.references : [];
+
+  // Follow page_token once without double-charging user quota (still 1 user credit per lookup).
+  if (textBlocks.length === 0 && typeof aiObj?.page_token === "string" && aiObj.page_token.trim()) {
+    const tokenRes = await serpCachedFetch(
+      "med-overview-token",
+      {
+        engine: "google_ai_overview",
+        page_token: aiObj.page_token.trim(),
+      },
+      60 * 60 * 24,
+      env,
+      quotaCtx,
+      true,
+    );
+    if (tokenRes.data) {
+      const nested = tokenRes.data.ai_overview as { text_blocks?: unknown; references?: unknown } | undefined;
+      if (Array.isArray(tokenRes.data.text_blocks)) {
+        textBlocks = tokenRes.data.text_blocks as RawAiBlock[];
+      } else if (Array.isArray(nested?.text_blocks)) {
+        textBlocks = nested!.text_blocks as RawAiBlock[];
+      }
+      if (Array.isArray(tokenRes.data.references)) {
+        references = tokenRes.data.references;
+      } else if (Array.isArray(nested?.references)) {
+        references = nested!.references;
+      }
+    }
+  }
+
+  const organic = Array.isArray(outcome.data.organic_results) ? outcome.data.organic_results : [];
+  const answerBox = outcome.data.answer_box as { snippet?: unknown; answer?: unknown; list?: unknown } | undefined;
+  const knowledgeGraph = outcome.data.knowledge_graph as { description?: unknown; type?: unknown } | undefined;
+
+  const allTextPieces: string[] = [];
+  let overviewSummary = "";
+  let overviewClass = "";
+  let howItWorks = "";
+  let gotDedicatedHow = false;
+  let effectStarts: string | null = null;
+  const whatForChips: string[] = [];
+  const commonSideEffects: string[] = [];
+  const keyWarnings: string[] = [];
+  const stopWarnings: string[] = [];
+
+  let section: OverviewSection = "intro";
+
+  const handleSentence = (sec: OverviewSection, rawTitle: string, rawSnippet: string) => {
+    const title = cleanOverviewText(rawTitle).replace(/:$/, "");
+    const snippet = cleanOverviewText(rawSnippet);
+    const combined = title && snippet ? `${title}: ${snippet}` : (snippet || title);
+    if (!combined || META_NOISE_RE.test(combined)) return;
+    allTextPieces.push(combined);
+
+    // Inline bold heading switch (e.g. "Common side effects: nausea, ...")
+    const inlineSec = title ? classifyHeading(title) : null;
+    const effSec: OverviewSection =
+      inlineSec && inlineSec !== "intro"
+        ? inlineSec
+        : sec === "intro"
+          ? classifyHeading(combined.split(":")[0] ?? "") ?? "intro"
+          : sec;
+
+    if (!effectStarts) {
+      const candidateOnset = extractOnset(combined);
+      if (candidateOnset) effectStarts = candidateOnset;
+    }
+    if (!overviewClass && (effSec === "intro" || effSec === "how")) {
+      overviewClass = extractDrugClassFromText(combined);
+    }
+
+    if (effSec === "intro") {
+      if (!overviewSummary && combined.length >= 25) {
+        overviewSummary = trimSentence(combined, 200);
+      }
+      // Only grab real mechanism language from intro — let dedicated "How it works" heading overwrite it!
+      if (!howItWorks && /\b(?:works?\s+by|blocks?\b|inhibits?\b|prevents?\s+the\s+body)\b/i.test(combined)) {
+        howItWorks = trimSentence(combined, 240);
+      }
+      if (whatForChips.length === 0 && /\b(?:used\s+(?:to\s+treat|for)|treats?)\b/i.test(combined)) {
+        for (const chip of extractChipsFromSentence(combined)) pushUniqueChip(whatForChips, chip, 4);
+      }
+      return;
+    }
+
+    if (effSec === "uses") {
+      if (title && title.length <= 36 && !classifyHeading(title)) {
+        pushUniqueChip(whatForChips, shortenChip(title), 4);
+      } else {
+        for (const chip of extractChipsFromSentence(snippet || combined)) {
+          pushUniqueChip(whatForChips, chip, 4);
+        }
+      }
+      return;
+    }
+
+    if (effSec === "how") {
+      const rawHow = (snippet || combined).trim();
+      const candidate = trimSentence(rawHow, 260);
+      const isOnlyOnset =
+        /^(?:typically|usually)?\s*(?:starts?|begins?|works?)\s+(?:to\s+work\s+|working\s+)?within/i.test(candidate) &&
+        !/\b(?:blocks?|inhibits?|reduces?|boosts?|increases?|signals?|chemicals?|enzyme|prostaglandin|receptor|acid|brain|nerve)\b/i.test(candidate);
+      if (isOnlyOnset) {
+        if (!effectStarts) effectStarts = trimSentence(candidate, 72);
+        return;
+      }
+      // Keep the PRIMARY (first) mechanism explanation — NEVER let bullet #2 ("Other Receptor Effects. It also...") overwrite it!
+      const isSecondaryAlso = /^(?:other\s+receptor|broad\s+receptor|it\s+also|also\s+blocks|in\s+addition)/i.test(candidate);
+      if (candidate.length >= 18) {
+        if (!gotDedicatedHow && !isSecondaryAlso) {
+          howItWorks = candidate;
+          gotDedicatedHow = true;
+        } else if (!gotDedicatedHow && !howItWorks) {
+          // Strip noisy "Other Receptor Effects." bold prefix if this ends up the only line
+          howItWorks = candidate.replace(/^[A-Z][A-Za-z\s]{2,28}[.:]\s+(?=It\b|This\b|The\b|Blocks\b|Reduces\b)/, "");
+        }
+      }
+      return;
+    }
+
+    if (effSec === "onset") {
+      if (!effectStarts && combined.length >= 8) {
+        effectStarts = trimSentence(snippet || combined, 68);
+      }
+      return;
+    }
+
+    if (effSec === "side_effects") {
+      if (isPureHeadingLine(combined)) return;
+      // Never parse drug-interaction items (e.g. "Phenytoin", "Warfarin") as side effects
+      if (/\b(?:phenytoin|carbamazepine|phenobarbital|warfarin|blood thinners?|other medicines?|nsaid|monoamine)\b/i.test(combined)) {
+        return;
+      }
+      // Route non-side-effect cautions out of side effects list
+      if (/\b(?:serious|severe|allergic|trouble breathing|anaphylaxis|seek immediate|black stool|yellow skin|chest pain|swelling of face)\b/i.test(combined)) {
+        pushUnique(stopWarnings, simplifyWarningLine(combined), 3);
+        return;
+      }
+      if (/\b(?:avoid alcohol|liver injury|duplicate dosing|organ\s*&\s*medical|use caution|metabolized by the liver|pregnancy|breastfeeding|drug interactions?)\b/i.test(combined)) {
+        if (!/^who is taking/i.test(combined) && !/\b(?:phenytoin|carbamazepine|warfarin)\b/i.test(combined)) {
+          pushUnique(keyWarnings, simplifyWarningLine(combined, 130), 4);
+        }
+        return;
+      }
+      // Always split sub-items cleanly on `.`, `,`, `;`, `or`, `and` when snippet contains multiple symptoms!
+      const rawTitleChip = title && !classifyHeading(title) ? shortenChip(title) : "";
+      const listPart = snippet
+        .replace(/^[^.]*?\b(?:include|such as|are|may cause)\b[:\s]*/i, "")
+        .replace(/\b(?:taking|take)\s+[^.]*\bfood\b[^.]*\.?/gi, "");
+      if (rawTitleChip && isCleanSideEffectChip(rawTitleChip) && !/\b(?:issues?|symptoms?|effects?|problems?)\b/i.test(rawTitleChip)) {
+        pushUnique(commonSideEffects, rawTitleChip, 6);
+      }
+      const parts = listPart.split(/\.|,|;|\bor\b|\band\b/gi);
+      for (const p of parts) {
+        const item = shortenChip(p);
+        if (item && isCleanSideEffectChip(item)) {
+          pushUnique(commonSideEffects, item, 6);
+        }
+      }
+      return;
+    }
+
+    if (effSec === "stop") {
+      if (isPureHeadingLine(combined)) return;
+      pushUnique(stopWarnings, simplifyWarningLine(combined), 3);
+      return;
+    }
+
+    if (effSec === "warnings") {
+      if (isPureHeadingLine(combined)) return;
+      if (/\b(?:emergency|immediately|trouble breathing|anaphylaxis|severe stomach pain|black stools?|vomiting blood|yellow skin|chest pain)\b/i.test(combined)) {
+        pushUnique(stopWarnings, simplifyWarningLine(combined), 3);
+      } else {
+        pushUnique(keyWarnings, simplifyWarningLine(combined, 130), 4);
+      }
+    }
+  };
+
+  const walkBlocks = (blocks: RawAiBlock[]) => {
+    for (const block of blocks) {
+      if (!block || typeof block !== "object") continue;
+      const bType = typeof block.type === "string" ? block.type.toLowerCase() : "";
+      const bSnippet = typeof block.snippet === "string" ? block.snippet : "";
+      const bTitle = typeof block.title === "string" ? block.title : "";
+
+      if (bType === "heading") {
+        const nextSec = classifyHeading(bSnippet || bTitle);
+        if (nextSec) section = nextSec;
+        continue;
+      }
+
+      if (bType === "list" && Array.isArray(block.list)) {
+        for (const li of block.list) {
+          if (!li || typeof li !== "object") continue;
+          const item = li as { title?: unknown; snippet?: unknown; list?: unknown };
+          const lTitle = typeof item.title === "string" ? item.title : "";
+          const lSnippet = typeof item.snippet === "string" ? item.snippet : "";
+          // A bold list title like "Serious side effects" can flip section for nested sub-lists
+          const subHeading = lTitle ? classifyHeading(lTitle) : null;
+          if (Array.isArray(item.list) && subHeading) {
+            const prevSec = section;
+            section = subHeading;
+            for (const sub of item.list) {
+              if (!sub || typeof sub !== "object") continue;
+              const sr = sub as { title?: unknown; snippet?: unknown };
+              handleSentence(
+                section,
+                typeof sr.title === "string" ? sr.title : "",
+                typeof sr.snippet === "string" ? sr.snippet : "",
+              );
+            }
+            section = prevSec;
+          } else {
+            handleSentence(section, lTitle, lSnippet);
+          }
+        }
+        continue;
+      }
+
+      if (Array.isArray(block.text_blocks)) {
+        const subSec = bTitle ? classifyHeading(bTitle) : null;
+        const prevSec = section;
+        if (subSec) section = subSec;
+        walkBlocks(block.text_blocks as RawAiBlock[]);
+        section = prevSec;
+        continue;
+      }
+
+      if (bSnippet || bTitle) {
+        const leadSec = classifyHeading(bSnippet.split(":")[0] ?? "");
+        if (leadSec && bSnippet.includes(":") && bSnippet.split(":")[0].length < 48) {
+          const rest = bSnippet.split(":").slice(1).join(":");
+          handleSentence(leadSec, "", rest);
+        } else {
+          handleSentence(section, bTitle, bSnippet);
+        }
+      }
+    }
+  };
+
+  if (textBlocks.length > 0) {
+    walkBlocks(textBlocks);
+  } else {
+    // Graceful fallback to Google Answer Box / Knowledge Graph snippets (still structured, never raw dump)
+    if (typeof answerBox?.answer === "string") handleSentence("intro", "", answerBox.answer);
+    if (typeof answerBox?.snippet === "string") handleSentence("intro", "", answerBox.snippet);
+    if (Array.isArray(answerBox?.list)) {
+      for (const li of answerBox!.list.slice(0, 5)) {
+        if (typeof li === "string") handleSentence("uses", "", li);
+      }
+    }
+    if (typeof knowledgeGraph?.description === "string") {
+      handleSentence("intro", "", knowledgeGraph.description);
+    }
+    if (!overviewClass && typeof knowledgeGraph?.type === "string" && knowledgeGraph.type.length <= 48) {
+      overviewClass = cleanOverviewText(knowledgeGraph.type);
+    }
+  }
+
+  // Fallback extraction from organic snippets only for generic salt / summary when AI Overview was absent
+  for (const item of organic.slice(0, 3)) {
+    if (!item || typeof item !== "object") continue;
+    const rec = item as { snippet?: unknown; title?: unknown };
+    if (typeof rec.snippet === "string") {
+      allTextPieces.push(rec.snippet);
+      if (!overviewSummary && textBlocks.length === 0 && MEDICINE_SIGNAL_RE.test(rec.snippet)) {
+        overviewSummary = trimSentence(rec.snippet, 160);
+      }
+    }
+  }
+
+  const combinedText = allTextPieces.join(" ");
+  const hasMedicalSignal = MEDICINE_SIGNAL_RE.test(combinedText);
+  const hasUsefulField = Boolean(
+    howItWorks ||
+      whatForChips.length > 0 ||
+      commonSideEffects.length > 0 ||
+      keyWarnings.length > 0 ||
+      stopWarnings.length > 0 ||
+      overviewSummary,
+  );
+
+  if (!hasMedicalSignal || !hasUsefulField) {
+    return {
+      overview: null,
+      cacheHit: outcome.cacheHit,
+      quotaMeta: outcome.quotaMeta,
+      failedUpstream: false,
+    };
+  }
+
+  return {
+    overview: {
+      overviewSummary,
+      overviewClass,
+      whatForChips,
+      howItWorks: howItWorks || overviewSummary,
+      effectStarts,
+      commonSideEffects,
+      keyWarnings,
+      stopWarnings,
+      overviewSources: parseOverviewSources(references, organic),
+      resolvedGeneric: extractGenericSaltFromText(combinedText),
+    },
     cacheHit: outcome.cacheHit,
     quotaMeta: outcome.quotaMeta,
     failedUpstream: false,

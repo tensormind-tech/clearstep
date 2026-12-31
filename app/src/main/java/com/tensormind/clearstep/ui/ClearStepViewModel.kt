@@ -49,6 +49,8 @@ enum class AppScreen {
     SPLASH, CONSENT, LEGAL, ENTRY, HOME, CHECKING, REPORT, MEDICINES, OFFLINE, HISTORY, QUIZ, BLOCKED, URGENT_LOCK
 }
 
+enum class MedFlowStep { SCAN, CONFIRM, REPORT, SAFETY }
+
 data class ClearStepUiState(
     val screen: AppScreen = AppScreen.SPLASH,
     val termsAccepted: Boolean = false,
@@ -87,12 +89,17 @@ data class ClearStepUiState(
     val reportReturnScreen: AppScreen = AppScreen.HOME,
     val followupTurns: List<ChatTurn> = emptyList(),
     val followupLoading: Boolean = false,
-    // Medicines checker state
-    val medInput: String = "",
-    val medChips: List<String> = listOf("Tylenol", "NyQuil", "Prilosec"),
+    // Medicines Label Scanner & 4-Step Visual Report (Zero-LLM, single medicine flow)
+    val medStep: MedFlowStep = MedFlowStep.SCAN,
+    val medScanning: Boolean = false,
+    val medDetectedText: String = "",
+    val medOcrCandidates: List<String> = emptyList(),
+    val medDetectedSnippet: String = "",
+    val medScanError: String? = null,
+    val medPreviewBitmap: android.graphics.Bitmap? = null,
     val medLoading: Boolean = false,
     val medError: String? = null,
-    val medResult: MedicineCheckResponse? = null,
+    val medItem: com.tensormind.clearstep.core.model.GenericRxItem? = null,
     // Offline guides, SOS first-aid & Red-Flag Quiz
     val offlineGuides: List<OfflineGuide> = emptyList(),
     val sosGuides: List<SosGuide> = emptyList(),
@@ -1109,125 +1116,214 @@ class ClearStepViewModel(application: Application) : AndroidViewModel(applicatio
         _state.update { it.copy(offlineTab = tab) }
     }
 
-    // ---------- Medicines ----------
-    fun updateMedInput(text: String) {
-        _state.update { it.copy(medInput = text) }
+    // ---------- Medicines 4-Step Label Scanner & Visual Report ----------
+    fun startMedScan() {
+        _state.update { it.copy(medScanning = true, medScanError = null, medError = null) }
     }
 
-    fun addMedChip(raw: String) {
-        val clean = raw.trim().take(50)
-        if (clean.isEmpty()) return
-        _state.update { s ->
-            if (s.medChips.size >= 5 || s.medChips.any { it.equals(clean, ignoreCase = true) }) {
-                s.copy(medInput = "")
-            } else {
-                s.copy(medChips = s.medChips + clean, medInput = "")
-            }
+    fun openMedManualEntry() {
+        _state.update {
+            it.copy(
+                medStep = MedFlowStep.CONFIRM,
+                medDetectedText = "",
+                medOcrCandidates = emptyList(),
+                medDetectedSnippet = "",
+                medPreviewBitmap = null,
+                medScanError = null,
+                medError = null
+            )
         }
     }
 
-    fun removeMedChip(name: String) {
-        _state.update { s -> s.copy(medChips = s.medChips.filterNot { it == name }) }
+    fun onMedScanSuccess(detected: String, candidates: List<String>, snippet: String, preview: android.graphics.Bitmap?) {
+        _state.update {
+            it.copy(
+                medScanning = false,
+                medStep = MedFlowStep.CONFIRM,
+                medDetectedText = detected,
+                medOcrCandidates = candidates,
+                medDetectedSnippet = snippet,
+                medPreviewBitmap = preview,
+                medScanError = if (detected.isBlank()) "Could not read a medicine name clearly — pick a hint or type it below." else null
+            )
+        }
     }
 
-    fun checkMedicines() {
-        val pending = _state.value.medInput.trim()
-        if (pending.isNotEmpty()) addMedChip(pending)
-        val names = _state.value.medChips
-        if (names.isEmpty()) {
-            showMessage("Add at least 1 medicine name first.")
+    fun onMedScanError(message: String) {
+        _state.update { it.copy(medScanning = false, medScanError = message) }
+    }
+
+    fun updateMedDetectedText(text: String) {
+        _state.update { it.copy(medDetectedText = text) }
+    }
+
+    fun setMedStep(step: MedFlowStep) {
+        _state.update {
+            it.copy(
+                medStep = step,
+                medPreviewBitmap = if (step == MedFlowStep.SCAN) null else it.medPreviewBitmap,
+                medError = if (step == MedFlowStep.SCAN) null else it.medError,
+                medScanError = if (step == MedFlowStep.SCAN) null else it.medScanError
+            )
+        }
+    }
+
+    fun medBackPressed(): Boolean {
+        return when (_state.value.medStep) {
+            MedFlowStep.SAFETY -> {
+                setMedStep(MedFlowStep.REPORT)
+                true
+            }
+            MedFlowStep.REPORT -> {
+                setMedStep(MedFlowStep.SCAN)
+                true
+            }
+            MedFlowStep.CONFIRM -> {
+                setMedStep(MedFlowStep.SCAN)
+                true
+            }
+            MedFlowStep.SCAN -> false
+        }
+    }
+
+    fun confirmMedAndLookup() {
+        val name = _state.value.medDetectedText.trim().take(50)
+        if (name.isEmpty()) {
+            _state.update { it.copy(medScanError = "Enter the printed medicine name from the box or strip.") }
             return
         }
         refreshConnectivity()
-        _state.update { it.copy(medLoading = true, medError = null) }
+        _state.update {
+            it.copy(
+                medStep = MedFlowStep.REPORT,
+                medLoading = true,
+                medError = null,
+                medScanError = null,
+                medItem = null
+            )
+        }
 
         viewModelScope.launch {
             if (_state.value.isOnline && apiClient.isConfigured) {
-                apiClient.checkMedicines(names)
+                apiClient.checkMedicines(listOf(name))
                     .onSuccess { res ->
-                        _state.update { it.copy(medLoading = false, medResult = res) }
+                        val item = res.items.firstOrNull() ?: buildOfflineSingleMed(name)
+                        _state.update { it.copy(medLoading = false, medItem = item) }
                     }
-                    .onFailure { err ->
+                    .onFailure {
                         _state.update {
                             it.copy(
                                 medLoading = false,
-                                medError = "Live RxNorm/openFDA proxy unavailable (${err.message?.take(48)}). Showing safety note.",
-                                medResult = buildOfflineMedPreview(names)
+                                medError = "Live FDA/RxNorm lookup unavailable — showing offline reference.",
+                                medItem = buildOfflineSingleMed(name)
                             )
                         }
                     }
             } else {
-                delay(280)
+                delay(240)
                 _state.update {
                     it.copy(
                         medLoading = false,
-                        medError = if (!_state.value.isOnline) "Offline — connect to check live RxNorm & openFDA labels." else "Worker URL not yet deployed — showing verified demo sample.",
-                        medResult = buildOfflineMedPreview(names)
+                        medError = if (!_state.value.isOnline) "Offline — connect for live openFDA adverse-event reports." else null,
+                        medItem = buildOfflineSingleMed(name)
                     )
                 }
             }
         }
     }
 
-    private fun buildOfflineMedPreview(names: List<String>): MedicineCheckResponse {
-        val lower = names.map { it.lowercase() }
-        val items = mutableListOf<com.tensormind.clearstep.core.model.GenericRxItem>()
-        val dups = mutableListOf<com.tensormind.clearstep.core.model.DuplicateIngredientWarning>()
-
-        val acetaminophenMatches = names.filter {
-            val l = it.lowercase()
-            l.contains("tylenol") || l.contains("nyquil") || l.contains("acetaminophen") ||
-                l.contains("paracetamol") || l.contains("dolo") || l.contains("crocin")
-        }
-        if (acetaminophenMatches.size >= 2) {
-            dups += com.tensormind.clearstep.core.model.DuplicateIngredientWarning(
-                ingredient = "Acetaminophen",
-                rxcui = "161",
-                matchedQueries = acetaminophenMatches,
-                message = "${acetaminophenMatches.joinToString(" and ")} both contain acetaminophen (RxCUI 161). Combining them risks accidental overdose — confirm with a pharmacist."
+    private fun buildOfflineSingleMed(name: String): com.tensormind.clearstep.core.model.GenericRxItem {
+        val l = name.lowercase()
+        return when {
+            l.contains("advil") || l.contains("motrin") || l.contains("ibuprofen") || l.contains("brufen") || l.contains("combiflam") ->
+                com.tensormind.clearstep.core.model.GenericRxItem(
+                    queryName = name, genericName = "Ibuprofen", rxcui = "5640",
+                    drugClass = "Pain & Fever Reliever · NSAID",
+                    plainClass = "Pain & Fever Reliever",
+                    whatForChips = listOf("Headache", "Body Pain", "Fever"),
+                    howItWorks = "Blocks body signals that cause pain, swelling, and fever.",
+                    effectStarts = "Usually 30–60 min · Lasts ~6 hrs",
+                    keyWarnings = listOf(
+                        "Take with food or water",
+                        "Avoid with alcohol",
+                        "No duplicate: Advil / Motrin"
+                    ),
+                    stopWarnings = listOf(
+                        "Severe stomach pain",
+                        "Swelling, rash, or trouble breathing"
+                    ),
+                    isPlainCurated = true,
+                    labelVerified = true
+                )
+            l.contains("tylenol") || l.contains("acetaminophen") || l.contains("paracetamol") || l.contains("dolo") || l.contains("crocin") || l.contains("calpol") ->
+                com.tensormind.clearstep.core.model.GenericRxItem(
+                    queryName = name, genericName = "Acetaminophen", rxcui = "161",
+                    drugClass = "Pain & Fever Reliever (Analgesic)",
+                    plainClass = "Pain & Fever Reliever",
+                    whatForChips = listOf("Fever", "Headache", "Mild Pain"),
+                    howItWorks = "Lowers fever and eases pain signals in the brain — gentle on the stomach.",
+                    effectStarts = "Usually 30–60 min · Lasts ~4–6 hrs",
+                    keyWarnings = listOf(
+                        "Check cold/flu boxes for hidden acetaminophen",
+                        "Avoid alcohol — liver injury risk",
+                        "Never exceed the daily limit on the box"
+                    ),
+                    stopWarnings = listOf(
+                        "Yellow skin/eyes or dark urine",
+                        "Severe stomach pain or fever > 3 days"
+                    ),
+                    isPlainCurated = true,
+                    labelVerified = true
+                )
+            l.contains("prilosec") || l.contains("omeprazole") || l.contains("omez") ->
+                com.tensormind.clearstep.core.model.GenericRxItem(
+                    queryName = name, genericName = "Omeprazole", rxcui = "7646",
+                    drugClass = "Acid Reducer (PPI)",
+                    plainClass = "Acid Reducer",
+                    whatForChips = listOf("Heartburn", "Acid Reflux", "Stomach Acid"),
+                    howItWorks = "Turns down acid-producing pumps in the stomach lining.",
+                    effectStarts = "Takes 1–4 days for full effect · Lasts ~24 hrs",
+                    keyWarnings = listOf(
+                        "Usually taken before a meal; swallow whole",
+                        "Not for sudden chest pain"
+                    ),
+                    stopWarnings = listOf(
+                        "Trouble swallowing or black stools",
+                        "Unexplained weight loss or persistent vomiting"
+                    ),
+                    isPlainCurated = true,
+                    labelVerified = true
+                )
+            l.contains("cetirizine") || l.contains("zyrtec") || l.contains("cetzine") ->
+                com.tensormind.clearstep.core.model.GenericRxItem(
+                    queryName = name, genericName = "Cetirizine", rxcui = "20610",
+                    drugClass = "Allergy Reliever",
+                    plainClass = "Allergy Reliever",
+                    whatForChips = listOf("Sneezing", "Itchy Eyes", "Hives"),
+                    howItWorks = "Blocks histamine — the chemical behind sneezing, itching, and runny nose.",
+                    effectStarts = "Usually 30–60 min · Lasts ~24 hrs",
+                    keyWarnings = listOf(
+                        "May cause mild drowsiness",
+                        "Avoid mixing with alcohol"
+                    ),
+                    stopWarnings = listOf(
+                        "Swollen lips/tongue or trouble breathing",
+                        "Severe dizziness or fast heartbeat"
+                    ),
+                    isPlainCurated = true,
+                    labelVerified = true
+                )
+            else -> com.tensormind.clearstep.core.model.GenericRxItem(
+                queryName = name, genericName = name, rxcui = null,
+                drugClass = "Official Label Lookup",
+                plainClass = "Official Label Lookup",
+                howItWorks = "Connect to the internet to fetch verified RxNorm & openFDA details for this label.",
+                keyWarnings = listOf("Always read the dosing & warnings printed on the box"),
+                stopWarnings = listOf("Rash, swelling, or trouble breathing"),
+                labelVerified = false,
+                status = "offline"
             )
         }
-
-        for (n in names) {
-            val l = n.lowercase()
-            items += when {
-                l.contains("prilosec") || l.contains("omeprazole") -> com.tensormind.clearstep.core.model.GenericRxItem(
-                    queryName = n, genericName = "Omeprazole", rxcui = "7646",
-                    drugClass = "Proton pump inhibitor · Generic widely stocked",
-                    labelVerified = true
-                )
-                l.contains("pepcid") || l.contains("famotidine") -> com.tensormind.clearstep.core.model.GenericRxItem(
-                    queryName = n, genericName = "Famotidine", rxcui = "4278",
-                    drugClass = "H2 blocker · Generic widely stocked",
-                    labelVerified = true
-                )
-                l.contains("tylenol") || l.contains("acetaminophen") || l.contains("paracetamol") || l.contains("dolo") || l.contains("crocin") -> com.tensormind.clearstep.core.model.GenericRxItem(
-                    queryName = n, genericName = "Acetaminophen", rxcui = "161",
-                    drugClass = "Analgesic / Antipyretic · Check package liver warning",
-                    labelVerified = true
-                )
-                l.contains("nyquil") -> com.tensormind.clearstep.core.model.GenericRxItem(
-                    queryName = n, genericName = "Acetaminophen / Dextromethorphan / Doxylamine", rxcui = "161",
-                    drugClass = "Multi-symptom cold combo · Contains acetaminophen",
-                    labelVerified = true
-                )
-                else -> com.tensormind.clearstep.core.model.GenericRxItem(
-                    queryName = n, genericName = n, rxcui = null,
-                    drugClass = "Connect Worker proxy for live RxNorm lookup",
-                    labelVerified = false, status = "offline"
-                )
-            }
-        }
-        return MedicineCheckResponse(
-            items = items,
-            duplicates = dups,
-            pharmacistQuestions = listOf(
-                "Is a lower-cost generic equivalent with the exact same active ingredient in stock?",
-                "Do any of my medicines overlap in active ingredient or safe daily limit?",
-                "What warning signs mean I should stop and visit a clinic?"
-            ),
-            unavailableSources = if (lower.isEmpty()) emptyList() else listOf("Live openFDA (offline sample)")
-        )
     }
 
     // ---------- Offline Guides ----------

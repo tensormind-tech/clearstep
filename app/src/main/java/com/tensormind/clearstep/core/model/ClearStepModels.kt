@@ -96,6 +96,20 @@ data class AuditInfo(
 )
 
 @Serializable
+data class SideEffectBar(
+    val term: String,
+    val count: Int = 0,
+    val pct: Int = 0
+)
+
+@Serializable
+data class OverviewSource(
+    val title: String = "",
+    val url: String = "",
+    val host: String = ""
+)
+
+@Serializable
 data class GenericRxItem(
     val queryName: String,
     val genericName: String,
@@ -105,7 +119,21 @@ data class GenericRxItem(
     val boxedWarning: String? = null,
     val labelVerified: Boolean = false,
     val sourceUrl: String = "https://www.nlm.nih.gov/research/umls/rxnorm/index.html",
-    val status: String = "found"
+    val status: String = "found",
+    // Structured visual report fields (RxNorm/openFDA + verified medical reference summaries)
+    val plainClass: String = "",
+    val whatForChips: List<String> = emptyList(),
+    val howItWorks: String = "",
+    val effectStarts: String? = null,
+    val sideEffectBars: List<SideEffectBar> = emptyList(),
+    val commonSideEffects: List<String> = emptyList(),
+    val keyWarnings: List<String> = emptyList(),
+    val stopWarnings: List<String> = emptyList(),
+    val isPlainCurated: Boolean = false,
+    val purposeText: String = "",
+    val overviewSource: String = "fda_rxnorm_template",
+    val overviewSummary: String = "",
+    val overviewSources: List<OverviewSource> = emptyList()
 )
 
 @Serializable

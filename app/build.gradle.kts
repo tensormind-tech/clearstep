@@ -33,6 +33,14 @@ android {
             optimization {
                 enable = true
             }
+            proguardFiles(
+                getDefaultProguardFile("proguard-android-optimize.txt"),
+                "proguard-rules.pro"
+            )
+            ndk {
+                // Keep all real phones (arm64-v8a, armeabi-v7a) + BlueStacks (x86); drops only x86_64 emulator bloat (~11 MB)
+                abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86")
+            }
         }
     }
 
@@ -75,6 +83,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.okhttp)
     implementation(libs.zxing.core)
+    implementation(libs.mlkit.text.recognition)
 
     testImplementation(libs.junit)
     androidTestImplementation(libs.androidx.junit)

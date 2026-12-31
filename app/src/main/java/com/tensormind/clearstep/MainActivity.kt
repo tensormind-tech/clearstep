@@ -18,8 +18,13 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.rememberCoroutineScope
+import com.tensormind.clearstep.core.util.MedicineOcrHelper
+import java.io.File
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -413,16 +418,85 @@ class MainActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     }
                                 }
 
-                                AppScreen.MEDICINES -> MedicinesScreen(
-                                    state = state,
-                                    strings = strings,
-                                    onBack = { vm.navigate(AppScreen.HOME) },
-                                    onInputChange = vm::updateMedInput,
-                                    onAddChip = vm::addMedChip,
-                                    onRemoveChip = vm::removeMedChip,
-                                    onCheck = vm::checkMedicines,
-                                    onQuickExit = onQuickExit
-                                )
+                                AppScreen.MEDICINES -> {
+                                    val scope = rememberCoroutineScope()
+                                    var pendingCamFile by remember { mutableStateOf<File?>(null) }
+                                    var pendingCamUri by remember { mutableStateOf<Uri?>(null) }
+
+                                    fun decodePreview(uri: Uri): android.graphics.Bitmap? {
+                                        return runCatching {
+                                            contentResolver.openInputStream(uri)?.use { stream ->
+                                                val opts = android.graphics.BitmapFactory.Options().apply { inSampleSize = 4 }
+                                                android.graphics.BitmapFactory.decodeStream(stream, null, opts)
+                                            }
+                                        }.getOrNull()
+                                    }
+
+                                    val cameraLauncher = rememberLauncherForActivityResult(
+                                        contract = ActivityResultContracts.TakePicture()
+                                    ) { saved ->
+                                        val file = pendingCamFile
+                                        val uri = pendingCamUri
+                                        pendingCamFile = null
+                                        pendingCamUri = null
+                                        if (saved && uri != null) {
+                                            val thumb = decodePreview(uri)
+                                            vm.startMedScan()
+                                            scope.launch {
+                                                MedicineOcrHelper.recognizeLabel(this@MainActivity, uri, file)
+                                                    .onSuccess { res -> vm.onMedScanSuccess(res.detectedLabel, res.candidates, res.rawSnippet, thumb) }
+                                                    .onFailure { vm.onMedScanError("Could not read label text. Try brighter lighting or Type Name.") }
+                                            }
+                                        } else {
+                                            file?.let { runCatching { it.delete() } }
+                                        }
+                                    }
+
+                                    val galleryLauncher = rememberLauncherForActivityResult(
+                                        contract = ActivityResultContracts.PickVisualMedia()
+                                    ) { uri ->
+                                        if (uri != null) {
+                                            val thumb = decodePreview(uri)
+                                            vm.startMedScan()
+                                            scope.launch {
+                                                MedicineOcrHelper.recognizeLabel(this@MainActivity, uri)
+                                                    .onSuccess { res -> vm.onMedScanSuccess(res.detectedLabel, res.candidates, res.rawSnippet, thumb) }
+                                                    .onFailure { vm.onMedScanError("Could not read image text. Try a sharper box photo or Type Name.") }
+                                            }
+                                        }
+                                    }
+
+                                    MedicinesScreen(
+                                        state = state,
+                                        onBack = {
+                                            if (!vm.medBackPressed()) vm.navigate(AppScreen.HOME)
+                                        },
+                                        onTakePhoto = {
+                                            runCatching {
+                                                val (file, uri) = MedicineOcrHelper.createTempScanFile(this@MainActivity)
+                                                pendingCamFile = file
+                                                pendingCamUri = uri
+                                                cameraLauncher.launch(uri)
+                                            }.onFailure {
+                                                vm.onMedScanError("Camera unavailable on this device — use Upload Photo or Type Name.")
+                                            }
+                                        },
+                                        onUploadPhoto = {
+                                            galleryLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        onTypeName = vm::openMedManualEntry,
+                                        onDetectedChange = vm::updateMedDetectedText,
+                                        onConfirmLookup = vm::confirmMedAndLookup,
+                                        onOpenSafety = { vm.setMedStep(com.tensormind.clearstep.ui.MedFlowStep.SAFETY) },
+                                        onScanAnother = { vm.setMedStep(com.tensormind.clearstep.ui.MedFlowStep.SCAN) },
+                                        onQuickLookup = { sample ->
+                                            vm.updateMedDetectedText(sample)
+                                            vm.confirmMedAndLookup()
+                                        }
+                                    )
+                                }
 
                                 AppScreen.OFFLINE -> OfflineGuidesScreen(
                                     state = state,

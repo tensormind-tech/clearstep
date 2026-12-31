@@ -9,11 +9,13 @@ export const TIER_RANK: Record<CareTier, number> = {
 
 export interface Env {
   GROQ_API_KEY?: string;
+  GROQ_API_KEY_BACKUP?: string;
   GROQ_FAST_MODEL?: string;
   GROQ_SYNTH_MODEL?: string;
   NCBI_TOOL?: string;
   NCBI_EMAIL?: string;
   SERPAPI_API_KEY?: string;
+  SERPAPI_API_KEY_BACKUP?: string;
   FIREBASE_SERVICE_ACCOUNT?: string;
   FIREBASE_PROJECT_ID?: string;
   FIREBASE_DATABASE_URL?: string;
@@ -23,6 +25,12 @@ export interface Env {
   APK_DOWNLOAD_URL?: string;
   APK_VERSION?: string;
   APK_SHA256?: string;
+  GITHUB_RELEASE_TOKEN?: string;
+  FIREBASE_WEB_API_KEY?: string;
+  DOWNLOAD_TOKEN_SECRET?: string;
+  ALLOWED_LANDING_ORIGINS?: string;
+  RESEND_API_KEY?: string;
+  EMAIL_FROM?: string;
 }
 
 export interface SerpQuotaMeta {
@@ -77,6 +85,18 @@ export interface StageTrace {
   latencyMs: number;
 }
 
+export interface SideEffectBar {
+  term: string;
+  count: number;
+  pct: number;
+}
+
+export interface OverviewSource {
+  title: string;
+  url: string;
+  host: string;
+}
+
 export interface GenericRxItem {
   queryName: string;
   genericName: string;
@@ -87,6 +107,20 @@ export interface GenericRxItem {
   labelVerified: boolean;
   sourceUrl: string;
   status: string;
+  // Structured visual report fields (Google Overview via SerpApi JSON + RxNorm/openFDA fallback)
+  plainClass?: string;
+  whatForChips?: string[];
+  howItWorks?: string;
+  effectStarts?: string | null;
+  sideEffectBars?: SideEffectBar[];
+  commonSideEffects?: string[];
+  keyWarnings?: string[];
+  stopWarnings?: string[];
+  isPlainCurated?: boolean;
+  purposeText?: string;
+  overviewSource?: "structured_overview" | "fda_rxnorm_template";
+  overviewSummary?: string;
+  overviewSources?: OverviewSource[];
 }
 
 export interface DuplicateIngredientWarning {

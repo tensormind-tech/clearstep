@@ -102,6 +102,19 @@ Try these three prompts in ClearStep:
 
 ---
 
+## App Size Optimization (100% Offline OCR Preserved)
+
+Keeping ClearStep fast to download while keeping **bundled offline ML Kit OCR (`16.0.1`)** inside the APK (zero Play Store download needed):
+
+| Build | APK Size | What Changed |
+|---|---:|---|
+| Debug (all 4 ABIs, unminified) | `67.86 MB` | Unoptimized Compose/Material Icons + `arm64-v8a`, `armeabi-v7a`, `x86`, `x86_64` |
+| **Release (R8 + keep rules + 3 ABIs)** | **`33.18 MB`** *(signed: `33.21 MB`)* | Drops only `x86_64` emulator bloat (`~11.1 MB`), keeps **`arm64-v8a`, `armeabi-v7a`, and `x86`** + full bundled offline ML Kit `.so` & `.tflite` models + explicit `proguard-rules.pro` keep rules for ML Kit `ComponentRegistrar`s and Kotlinx Serialization |
+
+> **Compatibility:** Android **7.0 (API 24) → Android 16 (targetSdk 36)** (~99% of active Android devices), covering modern phones (`arm64-v8a`), older 32-bit phones (`armeabi-v7a`), and BlueStacks (`x86`) with **zero Play Services OCR download dependency**.
+
+---
+
 ## Quick Start
 
 ### 1. Android App (Android Studio or CLI)

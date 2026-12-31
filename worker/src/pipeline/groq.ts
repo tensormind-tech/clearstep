@@ -1,4 +1,5 @@
 import { Env } from "../types";
+import { getApiControlConfig, resolveGroqApiKey } from "../telemetry/apiConfig";
 
 interface GroqMessage {
   role: "system" | "user";
@@ -34,9 +35,10 @@ export async function callGroqJson(
   timeoutMs = 12000,
   maxTokens = 1800,
 ): Promise<unknown> {
-  const key = (env.GROQ_API_KEY ?? "").trim();
+  const apiCfg = await getApiControlConfig(env);
+  const key = resolveGroqApiKey(env, apiCfg);
   if (!key) {
-    throw new Error("GROQ_KEY_MISSING");
+    throw new Error(!apiCfg.groqEnabled || apiCfg.groqSlot === "disabled" ? "GROQ_DISABLED" : "GROQ_KEY_MISSING");
   }
 
   const candidates = [model, "openai/gpt-oss-20b", "openai/gpt-oss-120b"].filter(

@@ -13,10 +13,20 @@ export interface AppStatusResult {
   checkedAt: string;
 }
 
+export interface SiteStatusResult {
+  ok: true;
+  mode: AppStatusMode;
+  title: string;
+  message: string;
+  eta: string;
+  checkedAt: string;
+}
+
 const VALID_MODES = new Set<AppStatusMode>(["active", "maintenance", "temporarily_down", "error_404"]);
 const CACHE_TTL_MS = 3_000;
 
 let memCache: { value: AppStatusResult; fetchedAtMs: number } | null = null;
+let siteCache: { value: SiteStatusResult; fetchedAtMs: number } | null = null;
 
 interface RcParam {
   defaultValue?: { value?: string };
@@ -27,11 +37,11 @@ interface RcTemplate {
   parameterGroups?: Record<string, { parameters?: Record<string, RcParam> }>;
 }
 
-function readRcParam(template: RcTemplate, key: string): string {
-  // Check top-level first (in case owner creates it outside the ClearStep group in Console), then parameterGroups.ClearStep.
+function readRcParam(template: RcTemplate, key: string, preferredGroup = "ClearStep"): string {
+  // Check top-level first, then preferred group, then any other group.
   const top = template.parameters?.[key]?.defaultValue?.value;
   if (typeof top === "string") return top;
-  const grp = template.parameterGroups?.ClearStep?.parameters?.[key]?.defaultValue?.value;
+  const grp = template.parameterGroups?.[preferredGroup]?.parameters?.[key]?.defaultValue?.value;
   if (typeof grp === "string") return grp;
   for (const g of Object.values(template.parameterGroups ?? {})) {
     const val = g?.parameters?.[key]?.defaultValue?.value;
@@ -137,5 +147,82 @@ export async function fetchClearStepAppStatus(env: Env, forceFresh = false): Pro
     return result;
   } catch {
     return memCache?.value ?? activeFallback();
+  }
+}
+
+function defaultSiteCopy(mode: AppStatusMode): { title: string; message: string } {
+  switch (mode) {
+    case "maintenance":
+      return {
+        title: "ClearStep Is Under Maintenance",
+        message: "We're updating the ClearStep website to improve reliability and safety. Please check back shortly.",
+      };
+    case "temporarily_down":
+      return {
+        title: "Website Temporarily Down",
+        message: "ClearStep web access is temporarily paused right now. Please try again in a little while.",
+      };
+    case "error_404":
+      return {
+        title: "404 — Page Not Found",
+        message: "This ClearStep page is currently unavailable or has been moved. Please check back later.",
+      };
+    default:
+      return { title: "", message: "" };
+  }
+}
+
+function activeSiteFallback(): SiteStatusResult {
+  return { ok: true, mode: "active", title: "", message: "", eta: "", checkedAt: new Date().toISOString() };
+}
+
+/**
+ * Reads independent website status flags (`parameterGroups.ClearStepSite`) from Firebase Remote Config.
+ * Controls https://clearstep.web.app independently of the Android app kill-switch.
+ * Fails open to `active` if Remote Config is unreachable.
+ */
+export async function fetchClearStepSiteStatus(env: Env, forceFresh = false): Promise<SiteStatusResult> {
+  const nowMs = Date.now();
+  if (!forceFresh && siteCache && nowMs - siteCache.fetchedAtMs < CACHE_TTL_MS) {
+    return siteCache.value;
+  }
+
+  const sa = parseServiceAccount(env);
+  if (!sa) return activeSiteFallback();
+
+  try {
+    const token = await getAccessToken(sa);
+    if (!token) return activeSiteFallback();
+    const projectId = resolveFirebaseProjectId(env, sa);
+
+    const res = await fetch(
+      `https://firebaseremoteconfig.googleapis.com/v1/projects/${encodeURIComponent(projectId)}/remoteConfig`,
+      {
+        method: "GET",
+        headers: { Authorization: `Bearer ${token}`, Accept: "application/json" },
+        signal: AbortSignal.timeout(4500),
+      },
+    );
+    if (!res.ok) return siteCache?.value ?? activeSiteFallback();
+
+    const tpl = (await res.json()) as RcTemplate;
+    const mode = normalizeMode(readRcParam(tpl, "clearstep_site_status", "ClearStepSite"));
+    const defaults = defaultSiteCopy(mode);
+    const customTitle = readRcParam(tpl, "clearstep_site_title", "ClearStepSite").trim().slice(0, 80);
+    const customMessage = readRcParam(tpl, "clearstep_site_message", "ClearStepSite").trim().slice(0, 320);
+    const eta = readRcParam(tpl, "clearstep_site_eta", "ClearStepSite").trim().slice(0, 64);
+
+    const result: SiteStatusResult = {
+      ok: true,
+      mode,
+      title: customTitle || defaults.title,
+      message: customMessage || defaults.message,
+      eta,
+      checkedAt: new Date().toISOString(),
+    };
+    siteCache = { value: result, fetchedAtMs: nowMs };
+    return result;
+  } catch {
+    return siteCache?.value ?? activeSiteFallback();
   }
 }
