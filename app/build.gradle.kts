@@ -21,10 +21,11 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        // Public Cloudflare Worker endpoint ONLY — zero secret API keys ever enter the APK.
-        // Override locally via -Pclearstep.workerUrl=https://your-worker.workers.dev
+        // Placeholder default — self-built APKs are NOT connected to ClearStep's private backend.
+        // End users & judges: download the official signed APK from https://clearstep.web.app
+        // Developers self-hosting: pass -Pclearstep.workerUrl=https://your-worker.workers.dev
         val workerUrl = (project.findProperty("clearstep.workerUrl") as String?)
-            ?: "https://clearstep-api.my-server-ops-1.workers.dev"
+            ?: "https://your-worker.workers.dev"
         buildConfigField("String", "WORKER_BASE_URL", "\"$workerUrl\"")
     }
 

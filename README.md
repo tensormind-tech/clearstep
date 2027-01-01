@@ -4,6 +4,9 @@
 
 ClearStep helps people who **cannot easily reach a doctor, cannot afford a wasted visit, or share a phone with family** take a calm, **source-verified** next step — even in **Airplane Mode**, across **6 languages** (including Arabic RTL), with **zero accounts** and **zero chat logs saved on disk**.
 
+> ### **[Download Official Signed Android App → https://clearstep.web.app](https://clearstep.web.app)**
+> **Important:** APKs compiled directly from this repository default to a placeholder backend URL (`https://your-worker.workers.dev`) and **cannot** connect to ClearStep's private, rate-limited production backend. To try ClearStep live with all features enabled, **download the official signed APK from [clearstep.web.app](https://clearstep.web.app)**. This repository is published for judge inspection, code review, and self-hosting with your own Cloudflare Worker and API keys.
+
 <p align="center">
   <img src="./docs/assets/screen-home.webp" alt="ClearStep Home Screen with Quick Exit, symptom input, voice mode, and offline care tiles" width="240" />
   &nbsp;&nbsp;
@@ -57,7 +60,7 @@ Reproducible benchmark in [`eval/`](./eval/) comparing **the real production [`w
 ### 2. Android Kotlin JVM Unit Tests (`app/src/test/.../SafetyRulesEngineTest.kt`)
 - **`8/8` passed** (`0` failures, `0` skipped, `0.111 s`) via `.\gradlew.bat testDebugUnitTest` — verifying negation handling, conflicting clause splits (*"no chest pain yesterday, but crushing chest pain now"*), self-harm crisis escalation, pregnancy bleeding over tight budget, stroke FAST, pediatric IMCI, Spanish negation, and Hindi cardiac emergency.
 
-### 3. Live Cloudflare Worker Probes (`--worker=https://clearstep-api.my-server-ops-1.workers.dev`)
+### 3. Live Cloudflare Worker Probes (Historical Run)
 
 | Probe | Measured Live Result | Notes |
 |---|---|---|
@@ -83,9 +86,9 @@ flowchart LR
     G --> U
 ```
 
-- **Android App (`app/`):** Kotlin, Jetpack Compose, Material 3 (`com.tensormind.clearstep`, `minSdk 24`, `compileSdk 36.1`).
+- **Android App (`app/`):** Kotlin, Jetpack Compose, Material 3 (`com.tensormind.clearstep`, `minSdk 24`, `compileSdk 37.1`, `targetSdk 36`).
   - **Shared-phone privacy:** Zero accounts, zero database chat logs, `allowBackup="false"`, `FLAG_SECURE` Privacy Shield, one-tap **`Quick Exit`** (`finishAndRemoveTask()`).
-  - **Offline-first utilities:** 12 WHO-aligned guides (`assets/who_corpus.json`), 25 illustrated SOS checklists, `SpeechRecognizer` voice input, `TextToSpeech` read-aloud, `PrintManager` PDF export, and **on-device Offline Doctor-Prep QR** (`ZXing` core — zero `CAMERA` permission).
+  - **Offline-first utilities:** 12 WHO-aligned guides (`assets/who_corpus.json`), 25 illustrated SOS checklists, bundled offline **ML Kit OCR (`16.0.1`)** Medicine Label Scanner (scoped `FileProvider` — **zero `CAMERA` permission**), `SpeechRecognizer` voice input, `TextToSpeech` read-aloud, `PrintManager` PDF export, and **on-device Offline Doctor-Prep QR** (`ZXing` core).
   - **Remote operational controls:** Firebase Remote Config status handling (`active`, `maintenance`, `temporarily_down`, `error_404`) preserving offline SOS access.
 - **Cloudflare Worker Proxy (`worker/`):** TypeScript Worker holding all API keys exclusively in server-side secrets.
   - Parallel live retrieval: **MedlinePlus (NLM XML)** · **RxNorm REST (NLM)** · **openFDA Drug Label API** · **PubMed E-utilities (`esearch` + `efetch`)** + optional rate-limited clinic lookup (Google Maps/Photos via SerpApi).
@@ -95,9 +98,9 @@ flowchart LR
 
 ## Judge 60-Second Test Guide
 
-Try these three prompts in ClearStep:
+Download the **official signed APK** from **[https://clearstep.web.app](https://clearstep.web.app)** (source builds do not connect to the live backend), then try these three flows:
 1. **Negation Trap (Online):** `No chest pain, just mild sour burning after spicy meals for 2 days` → stays calm (`HOME`), cites official NLM/MedlinePlus sources.
-2. **Duplicate Medicine Check (Online):** `Advil, Motrin` → flags overlapping active ingredient (**ibuprofen**) with RxNorm + openFDA excerpts.
+2. **Medicine Label Scanner (On-Device OCR + Structured Report):** Open **Medicines** → scan a medicine strip/box (or tap a quick-try chip like **Ibuprofen** / **Paracetamol**) → confirm the extracted name → view plain-language uses, how it works, collapsible openFDA report counts, key/stop warnings, and on-device **Listen** read-aloud.
 3. **Emergency & Offline Mode (Airplane Mode ON):** Turn on Airplane Mode → open **Offline SOS** or type `Crushing chest pain radiating to left arm and sweating` → instant urgent safety screen + illustrated guides + Doctor-Prep QR.
 
 ---
@@ -115,14 +118,17 @@ Keeping ClearStep fast to download while keeping **bundled offline ML Kit OCR (`
 
 ---
 
-## Quick Start
+## Running & Self-Hosting (Code Review Only)
 
-### 1. Android App (Android Studio or CLI)
+> **End users & judges:** Please install the official signed build from **[https://clearstep.web.app](https://clearstep.web.app)**.  
+> Source builds default `WORKER_BASE_URL` to `https://your-worker.workers.dev` and **will not** connect to ClearStep's production backend, rate-limited APIs, or Remote Config controls. To run live online features from source, deploy your own Cloudflare Worker (`worker/`) with your own API keys.
+
+### 1. Android App (Compile & Unit Tests)
 ```powershell
+# Compile & run offline tests (uses placeholder backend URL)
 .\gradlew.bat testDebugUnitTest assembleDebug
-```
-Point to your deployed Cloudflare Worker URL (public HTTPS only, **no API keys**):
-```powershell
+
+# Optional: point to YOUR OWN deployed Cloudflare Worker (public HTTPS only, zero API keys in APK)
 .\gradlew.bat assembleDebug -Pclearstep.workerUrl=https://your-worker.workers.dev
 ```
 
